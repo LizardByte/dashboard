@@ -98,14 +98,14 @@ describe('dashboard.js', () => {
     });
 
     test('isDark and plotlyTemplate branches', () => {
-        document.documentElement.dataset.bsTheme = 'dark';
+        document.documentElement.dataset.theme = 'dark';
         expect(mod.isDark()).toBe(true);
         expect(mod.plotlyTemplate()).toBe('plotly_dark');
 
-        document.documentElement.dataset.bsTheme = 'light';
+        document.documentElement.dataset.theme = 'light';
         expect(mod.isDark()).toBe(false);
 
-        document.documentElement.dataset.bsTheme = '';
+        document.documentElement.dataset.theme = '';
         document.documentElement.classList.add('dark-mode');
         expect(mod.isDark()).toBe(true);
         document.documentElement.classList.remove('dark-mode');
