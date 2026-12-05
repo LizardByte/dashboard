@@ -84,7 +84,7 @@ describe('dashboard.js', () => {
         globalThis.matchMedia = jest.fn(() => ({ matches: false }));
         globalThis.Plotly = { newPlot: jest.fn(), purge: jest.fn() };
         globalThis.DataTable = undefined;
-        globalThis.getComputedStyle = jest.fn(() => ({ getPropertyValue: () => '#fff' }));
+        globalThis.getComputedStyle = jest.fn(() => ({ color: '#fff' }));
         globalThis.fetch = jest.fn(async () => ({ ok: true, json: async () => ({}) }));
         mod = require('../gh-pages-template/assets/js/dashboard.js');
     });
@@ -98,14 +98,14 @@ describe('dashboard.js', () => {
     });
 
     test('isDark and plotlyTemplate branches', () => {
-        document.documentElement.dataset.bsTheme = 'dark';
+        document.documentElement.dataset.theme = 'dark';
         expect(mod.isDark()).toBe(true);
         expect(mod.plotlyTemplate()).toBe('plotly_dark');
 
-        document.documentElement.dataset.bsTheme = 'light';
+        document.documentElement.dataset.theme = 'light';
         expect(mod.isDark()).toBe(false);
 
-        document.documentElement.dataset.bsTheme = '';
+        document.documentElement.dataset.theme = '';
         document.documentElement.classList.add('dark-mode');
         expect(mod.isDark()).toBe(true);
         document.documentElement.classList.remove('dark-mode');
@@ -117,7 +117,7 @@ describe('dashboard.js', () => {
         const withFont = mod.themeLayout({ margin: { t: 1 } }, true);
         expect(withFont.font.color).toBe('#fff');
 
-        globalThis.getComputedStyle = jest.fn(() => ({ getPropertyValue: () => '' }));
+        globalThis.getComputedStyle = jest.fn(() => ({ color: '' }));
         const withoutColor = mod.themeLayout({}, true);
         expect(withoutColor.font).toBeUndefined();
 

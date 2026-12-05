@@ -16,9 +16,9 @@ async function fetchJSON(filename) {
 }
 
 function isDark() {
-    const bsTheme = document.documentElement.dataset.bsTheme;
-    if (bsTheme === 'dark') return true;
-    if (bsTheme === 'light') return false;
+    const theme = document.documentElement.dataset.theme;
+    if (theme === 'dark') return true;
+    if (theme === 'light') return false;
     return document.documentElement.classList.contains('dark-mode')
         || globalThis.matchMedia('(prefers-color-scheme: dark)').matches;
 }
@@ -39,7 +39,7 @@ const CONFIG = { responsive: true };
 function themeLayout(overrides = {}, applyFontColor = true) {
     const base = { ...LAYOUT, template: plotlyTemplate() };
     if (applyFontColor) {
-        const textColor = getComputedStyle(document.documentElement).getPropertyValue('--bs-body-color').trim();
+        const textColor = getComputedStyle(document.body).color;
         if (textColor) base.font = { color: textColor };
     }
     return { ...base, ...overrides };

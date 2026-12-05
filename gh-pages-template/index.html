@@ -2,15 +2,8 @@
 title: Dashboard
 layout: page
 full-width: true
-after-content:
-  - donate.html
-  - support.html
 
 # see: https://datatables.net/download/release
-ext-css:
-  - href: https://cdn.datatables.net/2.3.7/css/dataTables.bootstrap5.min.css
-  - href: https://cdn.datatables.net/autofill/2.7.1/css/autoFill.bootstrap5.min.css
-  - href: https://cdn.datatables.net/buttons/3.2.6/css/buttons.bootstrap5.min.css
 
 ext-js:
   - href: "https://cdnjs.cloudflare.com/ajax/libs/plotly.js/4.3.1/plotly.min.js"
@@ -18,16 +11,17 @@ ext-js:
   - href: "https://cdnjs.cloudflare.com/ajax/libs/jquery/4.1.0/jquery.min.js"
     sri: "sha512-LAwtVcZXPhBWVFQr9JK27ozsjKIZWJ6Y811gxInOV82L55pvK12upCcTye8dhlVJ5iIllnd4LO0zq9Ue80vxbQ=="
   - href: https://cdn.datatables.net/2.3.7/js/dataTables.min.js
-  - href: https://cdn.datatables.net/2.3.7/js/dataTables.bootstrap5.min.js
   - href: https://cdn.datatables.net/autofill/2.7.1/js/dataTables.autoFill.min.js
-  - href: https://cdn.datatables.net/autofill/2.7.1/js/autoFill.bootstrap5.min.js
   # required for excel export
   - href: "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.2/jszip.min.js"
     sri: "sha512-/ICos1xr6gGjsbC2d7Z6D0hmKAnNbkCv5Pp803Q75xgHowbEcgI4CVOHMHUux/ZorCuod6dzuJOjfNoCKV0tRw=="
   - href: https://cdn.datatables.net/buttons/3.2.6/js/dataTables.buttons.min.js
-  - href: https://cdn.datatables.net/buttons/3.2.6/js/buttons.bootstrap5.min.js
   - href: https://cdn.datatables.net/buttons/3.2.6/js/buttons.html5.min.js
 
+css:
+  - https://cdn.datatables.net/2.3.7/css/dataTables.dataTables.min.css
+  - https://cdn.datatables.net/autofill/2.7.1/css/autoFill.dataTables.min.css
+  - https://cdn.datatables.net/buttons/3.2.6/css/buttons.dataTables.min.css
 js:
   - /assets/js/dashboard.js
 ---
