@@ -223,6 +223,13 @@ def test_build_stars_badge_preserves_cached_counts_during_registry_or_org_outage
     assert builder._build_stars_shields_badge(repositories, collection)['message'] == '30'
 
 
+@pytest.mark.parametrize('organizations', [[], [{'followers': 1234}, {'name': 'New'}]])
+def test_build_followers_badge_requires_a_count_for_every_organization(organizations):
+    assert builder._build_followers_shields_badge({'organizations': organizations}) == {
+        'schemaVersion': 1, 'label': 'followers', 'message': 'unavailable', 'color': 'lightgrey', 'isError': True,
+    }
+
+
 def test_build_end_to_end(monkeypatch, tmp_path):
     base = tmp_path / 'gh-pages'
     template = tmp_path / 'gh-pages-template'
@@ -247,6 +254,10 @@ def test_build_end_to_end(monkeypatch, tmp_path):
         {'name': 'skip-archived', 'private': False, 'archived': True, 'stargazers_count': 6},
     ]
     _write_json(base / 'github' / 'repos.json', repos)
+    _write_json(base / 'github' / 'catalog.json', {'organizations': [
+        {'name': 'LizardByte', 'followers': 1199},
+        {'name': 'SunshineStream', 'followers': 80},
+    ]})
     _write_json(base / 'codecov' / 'demo.json', {'totals': {'coverage': 0}})
     _write_json(base / 'codecov' / 'demo_coverage_trend.json', [{'timestamp': '2026-01-03', 'avg': 91}])
     _write_json(base / 'github' / 'languages' / 'demo.json', {'Python': 100})
@@ -302,6 +313,8 @@ def test_build_end_to_end(monkeypatch, tmp_path):
 
     badge = json.loads((base / 'shields' / 'github' / 'stars.json').read_text(encoding='utf-8'))
     assert badge == {'schemaVersion': 1, 'label': 'stars', 'message': '10', 'color': 'blue'}
+    badge = json.loads((base / 'shields' / 'github' / 'followers.json').read_text(encoding='utf-8'))
+    assert badge == {'schemaVersion': 1, 'label': 'followers', 'message': '1,279', 'color': 'blue'}
 
     metrics = json.loads((data_dir / 'pr_metrics.json').read_text(encoding='utf-8'))
     assert metrics == {'demo': pr_metric_cache}

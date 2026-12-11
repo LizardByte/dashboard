@@ -608,7 +608,10 @@ def test_update_github(monkeypatch, tmp_path):
         repo.raw_data.update({'id': identity, 'full_name': f'owner/{repo.name}'})
     monkeypatch.setattr(updater.helpers.s, 'get', lambda **kwargs: FakeResponse(['owner']))
 
-    owner = SimpleNamespace(get_repos=lambda **kwargs: [repo_active, repo_pending, repo_archived])
+    owner = SimpleNamespace(
+        get_repos=lambda **kwargs: [repo_active, repo_pending, repo_archived],
+        raw_data={'followers': 10},
+    )
 
     class FakeGithub:
         def __init__(self, auth, timeout):

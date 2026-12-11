@@ -280,11 +280,18 @@ def _build_repo_entry(
     }
 
 
+def _github_count_badge(label: str, total: int | None) -> dict:
+    """Build a Shields.io badge for a complete GitHub count."""
+    badge = {'schemaVersion': 1, 'label': label}
+    if total is None:
+        return {**badge, 'message': 'unavailable', 'color': 'lightgrey', 'isError': True}
+    return {**badge, 'message': f'{total:,}', 'color': 'blue'}
+
+
 def _build_stars_shields_badge(repositories: list, collection: dict) -> dict:
     """Count each public repository once, including archived repos, across the shared org registry."""
-    badge = {'schemaVersion': 1, 'label': 'stars'}
     if any(org.get('status') == 'unavailable' for org in collection.get('organizations', [])):
-        return {**badge, 'message': 'unavailable', 'color': 'lightgrey', 'isError': True}
+        return _github_count_badge('stars', None)
 
     public_repositories = {}
     for repo in repositories:
@@ -292,7 +299,14 @@ def _build_stars_shields_badge(repositories: list, collection: dict) -> dict:
             identity = repo.get('id') or catalog.full_name(repo).casefold()
             public_repositories[identity] = repo
     total = sum(repo.get('stargazers_count', 0) for repo in public_repositories.values())
-    return {**badge, 'message': f'{total:,}', 'color': 'blue'}
+    return _github_count_badge('stars', total)
+
+
+def _build_followers_shields_badge(collection: dict) -> dict:
+    """Sum the latest known follower counts across the shared org registry."""
+    counts = [org.get('followers') for org in collection.get('organizations', [])]
+    total = sum(counts) if counts and None not in counts else None
+    return _github_count_badge('followers', total)
 
 
 def build():
@@ -377,6 +391,11 @@ def build():
     helpers.write_json_files(
         os.path.join(BASE_DIR, 'shields', 'github', 'stars'),
         _build_stars_shields_badge(raw_repos, collection),
+        base_dir=BASE_DIR,
+    )
+    helpers.write_json_files(
+        os.path.join(BASE_DIR, 'shields', 'github', 'followers'),
+        _build_followers_shields_badge(collection),
         base_dir=BASE_DIR,
     )
     aliases = {catalog.cache_key(repo): catalog.full_name(repo) for repo in raw_repos

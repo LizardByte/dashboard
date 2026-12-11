@@ -20,14 +20,14 @@ def repository(identity, full_name, **values):
                                      'private': False, 'archived': False, **values})
 
 
-def client(groups):
+def client(groups, **follower_counts):
     def organization(name):
         def repos(**kwargs):
             assert kwargs == {'type': 'public'}
             if isinstance(groups[name], Exception):
                 raise groups[name]
             return iter(groups[name])
-        return SimpleNamespace(get_repos=repos)
+        return SimpleNamespace(get_repos=repos, raw_data={'followers': follower_counts.get(name)})
     return SimpleNamespace(get_organization=organization)
 
 
@@ -156,6 +156,20 @@ def test_stars_badge_uses_cached_inventory_and_fresh_owner_after_transfer(monkey
     _, state = catalog.discover(client({'First': RuntimeError('offline'), 'Second': [fresh]}), str(tmp_path))
     records = json.loads((tmp_path / 'github/repos.json').read_text(encoding='utf-8'))
     assert builder._build_stars_shields_badge(records, state)['message'] == '13'
+
+
+def test_discover_keeps_cached_followers_and_reads_counts_independently_of_repos(monkeypatch, tmp_path):
+    registry(monkeypatch, ['First', 'Second', 'Third'])
+    catalog.discover(client({'First': [], 'Second': [], 'Third': []}, First=10, Second=3, Third=5), str(tmp_path))
+
+    github = client({'First': [], 'Second': RuntimeError('repos unavailable'), 'Third': []}, Second=20, Third=0)
+    _, state = catalog.discover(github, str(tmp_path))
+    first, second, third = state['organizations']
+    assert first['followers'] == 10
+    assert second['status'] == 'unavailable'
+    assert second['followers'] == 20
+    assert third['followers'] == 0
+    assert builder._build_followers_shields_badge(state)['message'] == '30'
 
 
 @pytest.mark.parametrize('names', [[], {}, ['bad/name'], ['First', 'first'], [1]])
