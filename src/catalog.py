@@ -141,18 +141,26 @@ def discover(github, base_dir: str) -> tuple[list, dict]:
     collected_at = datetime.now(timezone.utc).isoformat()
     snapshots, fresh, statuses = {}, {}, []
     for name in names:
+        prior = next((org for org in state['organizations'] if org['name'].lower() == name.lower()), {})
+        followers = prior.get('followers')
         try:
-            repos = list(github.get_organization(name).get_repos(type='public'))
+            organization = github.get_organization(name)
+            reported_followers = organization.raw_data.get('followers')
+            if type(reported_followers) is int and reported_followers >= 0:
+                followers = reported_followers
+            repos = list(organization.get_repos(type='public'))
             public = {str(repo.raw_data['id']): repo for repo in repos if not repo.raw_data.get('private')}
             fresh.update(public)
-            statuses.append({'name': name, 'status': 'ok', 'collected_at': collected_at})
+            status = {'name': name, 'status': 'ok', 'collected_at': collected_at}
         except Exception:
             cached = [repo for repo in previous if full_name(repo).split('/')[0].lower() == name.lower()
                       and not repo.get('private')]
             snapshots.update((str(repo['id']), repo) for repo in cached)
-            prior = next((org for org in state['organizations'] if org['name'].lower() == name.lower()), {})
-            statuses.append({**prior, 'name': name, 'status': 'stale' if cached else 'unavailable'})
+            status = {**prior, 'name': name, 'status': 'stale' if cached else 'unavailable'}
             log.warning(f'GitHub organization {name} unavailable; preserving its cached public inventory.')
+        if followers is not None:
+            status['followers'] = followers
+        statuses.append(status)
     snapshots.update((identity, repo.raw_data) for identity, repo in fresh.items())
     name_counts = Counter(repo['name'].casefold() for repo in snapshots.values())
     records = [_register(state, repo, name_counts[repo['name'].casefold()] == 1) for repo in snapshots.values()]

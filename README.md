@@ -78,6 +78,14 @@ If an organization has no available inventory, the badge shows `unavailable` rat
 [![GitHub stars across LizardByte organizations](https://img.shields.io/endpoint.svg?url=https%3A%2F%2Fapp.lizardbyte.dev%2Fdashboard%2Fshields%2Fgithub%2Fstars.json&logo=github&style=for-the-badge&cacheSeconds=3600)](https://app.lizardbyte.dev/dashboard/)
 ```
 
+## Combined GitHub followers badge
+
+The same workflow publishes `https://app.lizardbyte.dev/dashboard/shields/github/followers.json`.
+It adds the follower counts GitHub reports for each organization in the shared registry.
+An account that follows multiple organizations contributes once to each organization's count.
+The collector reuses the last known count when a refresh fails. The badge displays `unavailable` if any
+registered organization has yet to report a count.
+
 ## Azure code signing metrics
 
 The optional Azure Code Signing section displays Artifact Signing (formerly Trusted Signing)
