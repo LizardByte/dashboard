@@ -1,7 +1,31 @@
 ---
 title: Dashboard
-layout: page
-full-width: true
+layout: catalog
+section_links:
+  - label: Stars
+    url: "#stars"
+  - label: Forks
+    url: "#forks"
+  - label: Issues
+    url: "#issues"
+  - label: Code Scanning
+    url: "#code-scanning"
+  - label: PRs
+    url: "#prs"
+  - label: PR Metrics
+    url: "/pr-metrics/"
+  - label: License
+    url: "#license"
+  - label: Coverage
+    url: "#coverage"
+  - label: Commit Activity
+    url: "#commit-activity"
+  - label: Languages
+    url: "#languages"
+  - label: Docs
+    url: "#docs"
+  - label: Code Signing
+    url: "#azure-signing"
 
 # see: https://datatables.net/download/release
 
@@ -52,21 +76,13 @@ globalThis.DASHBOARD_CONFIG = {
   <!-- Summary stats -->
   <div class="row mb-4" id="summary-stats"></div>
 
-  <!-- Section nav -->
-  <nav class="navbar navbar-expand bg-body-secondary rounded mb-4 px-3 py-1 d-none d-md-flex">
-    <ul class="navbar-nav flex-row flex-wrap gap-3 small justify-content-center mx-auto">
-      <li class="nav-item"><a class="nav-link py-0" href="#stars">Stars</a></li>
-      <li class="nav-item"><a class="nav-link py-0" href="#forks">Forks</a></li>
-      <li class="nav-item"><a class="nav-link py-0" href="#issues">Issues</a></li>
-      <li class="nav-item"><a class="nav-link py-0" href="#code-scanning">Code Scanning</a></li>
-      <li class="nav-item"><a class="nav-link py-0" href="#prs">PRs</a></li>
-      <li class="nav-item"><a class="nav-link py-0" href="{{ '/pr-metrics/' | relative_url }}">PR Metrics</a></li>
-      <li class="nav-item"><a class="nav-link py-0" href="#license">License</a></li>
-      <li class="nav-item"><a class="nav-link py-0" href="#coverage">Coverage</a></li>
-      <li class="nav-item"><a class="nav-link py-0" href="#commit-activity">Commit Activity</a></li>
-      <li class="nav-item"><a class="nav-link py-0" href="#languages">Languages</a></li>
-      <li class="nav-item"><a class="nav-link py-0" href="#docs">Docs</a></li>
-      <li class="nav-item" id="azure-signing-nav" hidden><a class="nav-link py-0" href="#azure-signing">Code Signing</a></li>
+  <nav class="dashboard-sections" aria-label="Dashboard sections">
+    <ul>
+      {% for link in page.section_links %}
+        <li{% if link.url == '#azure-signing' %} id="azure-signing-nav" hidden{% endif %}>
+          <a href="{% include jackal/url.html url=link.url %}">{{ link.label | escape }}</a>
+        </li>
+      {% endfor %}
     </ul>
   </nav>
 

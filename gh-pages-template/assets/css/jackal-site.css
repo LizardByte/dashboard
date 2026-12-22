@@ -1,10 +1,5 @@
-:root {
-  --jackal-accent: light-dark(#22632a, #91df92);
-  --jackal-accent-soft: light-dark(#e1f0df, #203923);
-}
-
 .jackal-prose :is(.js-plotly-plot, .dataTables_wrapper, .dt-container) { min-width: 0; }
-.jackal-prose [id$="-chart"] { min-height: 20rem; }
+.jackal-prose [id^="chart-"] { min-height: 20rem; }
 .jackal-prose .dt-container .dt-layout-row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }
 
 /* Only the table needs a scroll container. Leave the toolbar focus rings visible. */
@@ -22,3 +17,18 @@
 #table-prs .dt-search input { flex: 1 1 11rem; min-width: 0; }
 #table-prs thead input { min-width: 4.8rem; }
 #table-prs .dt-layout-start { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+
+.dashboard-sections ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1.1rem;
+  margin: 1.25rem 0 2rem;
+  padding: .5rem 1rem;
+  list-style: none;
+  border-radius: .65rem;
+  background: var(--jackal-surface);
+}
+.dashboard-sections a { display: flex; align-items: center; min-height: 44px; font-size: .9rem; }
+@media (max-width: 36rem) {
+  .dashboard-sections ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -100,12 +100,12 @@ jobs:
   jackal:
     name: Build with Jackal
     needs: update
-    uses: LizardByte/jackal/.github/workflows/jekyll-build.yml@ca1d08f1fae8c3d3a0d1dbdec7321bb29be63d38
+    uses: LizardByte/jackal/.github/workflows/jekyll-build.yml@10a8f6c3317e9a9c3e9689e88b20d6e5af911a72
     permissions:
       contents: read
     with:
       source_dir: gh-pages-template
-      config_files: _config_jackal.yml
+      config_files: profile:lizardbyte-community,_config_jackal.yml
       site_artifact: update
       extract_archive: build.zip
       upload_pages: true
@@ -116,7 +116,7 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id
     needs: jackal
-    uses: LizardByte/jackal/.github/workflows/jekyll-preview-comment.yml@ca1d08f1fae8c3d3a0d1dbdec7321bb29be63d38
+    uses: LizardByte/jackal/.github/workflows/jekyll-preview-comment.yml@10a8f6c3317e9a9c3e9689e88b20d6e5af911a72
     permissions:
       contents: read
       actions: read
