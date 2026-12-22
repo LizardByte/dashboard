@@ -76,14 +76,11 @@ globalThis.DASHBOARD_CONFIG = {
   <!-- Summary stats -->
   <div class="row mb-4" id="summary-stats"></div>
 
-  <nav class="dashboard-sections" aria-label="Dashboard sections">
-    <ul>
-      {% for link in page.section_links %}
-        <li{% if link.url == '#azure-signing' %} id="azure-signing-nav" hidden{% endif %}>
-          <a href="{% include jackal/url.html url=link.url %}">{{ link.label | escape }}</a>
-        </li>
-      {% endfor %}
-    </ul>
+  <nav class="dashboard-sections d-flex flex-wrap" aria-label="Dashboard sections">
+    {% for link in page.section_links %}
+      <a href="{% include jackal/url.html url=link.url %}"
+         {% if link.url == '#azure-signing' %}id="azure-signing-nav" hidden{% endif %}>{{ link.label | escape }}</a>
+    {% endfor %}
   </nav>
 
   <!-- Azure Code Signing -->

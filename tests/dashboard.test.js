@@ -26,7 +26,7 @@ function buildDom() {
         <div id="chart-commit-activity-weekly"></div>
         <div id="chart-commit-activity-repos"></div>
         <div id="chart-docs"></div>
-        <div id="azure-signing-nav" hidden></div>
+        <a id="azure-signing-nav" href="#azure-signing" hidden>Code Signing</a>
         <section id="azure-signing" hidden>
           <p id="azure-signing-status"></p>
           <div id="azure-signing-summary"></div>
