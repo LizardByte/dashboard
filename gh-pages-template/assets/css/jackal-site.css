@@ -7,6 +7,8 @@
 .jackal-prose [id$="-chart"] { min-height: 20rem; }
 .jackal-prose .dt-container .dt-layout-row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }
 
+/* Only the table needs a scroll container. Leave the toolbar focus rings visible. */
+#table-prs:has(.dt-layout-table) { overflow: visible; }
 #table-prs .dt-layout-row:not(.dt-layout-table) { justify-content: space-between; }
 #table-prs .dt-layout-table { display: block; overflow-x: auto; }
 #table-prs :is(.dt-layout-cell, .dt-search) { min-width: 0; max-width: 100%; }
