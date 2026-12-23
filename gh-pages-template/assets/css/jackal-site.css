@@ -1,3 +1,4 @@
+#collection-status:not([hidden]) { display: block; }
 .jackal-prose :is(.js-plotly-plot, .dataTables_wrapper, .dt-container) { min-width: 0; }
 .jackal-prose [id^="chart-"] { min-height: 20rem; }
 .jackal-prose .dt-container .dt-layout-row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }

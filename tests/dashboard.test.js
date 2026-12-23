@@ -28,7 +28,7 @@ function buildDom() {
         <div id="chart-docs"></div>
         <a id="azure-signing-nav" href="#azure-signing" hidden>Code Signing</a>
         <section id="azure-signing" hidden>
-          <p id="azure-signing-status"></p>
+          <p><output id="azure-signing-status"></output></p>
           <div id="azure-signing-summary"></div>
           <div id="chart-azure-signing"></div>
         </section>
@@ -519,7 +519,7 @@ describe('dashboard.js', () => {
 
     test('organization selection scopes same-name repos, PR links and history, clearing empty charts', async () => {
         document.body.insertAdjacentHTML('beforeend', `
-            <select id="organization-filter"></select><p id="collection-status" hidden></p>`);
+            <select id="organization-filter"></select><output id="collection-status" hidden></output>`);
         const repos = ['Second', 'First'].map(owner => ({
             ...sampleRepos()[0], name: `${owner}/demo`, owner,
         }));
@@ -566,7 +566,7 @@ describe('dashboard.js', () => {
 
     test('organization controls tolerate legacy records and report partial collections', () => {
         document.body.insertAdjacentHTML('beforeend', `
-            <select id="organization-filter"></select><p id="collection-status"></p>`);
+            <select id="organization-filter"></select><output id="collection-status"></output>`);
         mod.configureOrganizations([...sampleRepos(), { owner: 'Zeta' }, { owner: 'alpha' }, { owner: 'alpha' }],
             jest.fn());
         expect(Array.from(document.querySelectorAll('#organization-filter option')).map(option => option.textContent))

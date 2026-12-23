@@ -55,15 +55,15 @@ globalThis.DASHBOARD_CONFIG = {
 </script>
 
 <div id="loading-msg" class="text-center my-5">
-  <div class="spinner-border text-primary" role="status">
-    <span class="visually-hidden">Loading...</span>
+  <div class="spinner-border text-primary">
+    <output class="visually-hidden">Loading...</output>
   </div>
   <p class="mt-2 text-muted">Loading dashboard data&hellip;</p>
 </div>
 
 <div id="dashboard-content" style="display:none">
 
-  <p id="collection-status" class="alert alert-warning" role="status" hidden></p>
+  <output id="collection-status" class="alert alert-warning" hidden></output>
   <div class="mb-4">
     <label for="organization-filter" class="form-label">Organization</label>
     <select id="organization-filter" class="form-select">
@@ -86,7 +86,7 @@ globalThis.DASHBOARD_CONFIG = {
     <h2>Azure Code Signing</h2>
     <p class="text-muted">Completed signing requests across the Artifact Signing account. Dates are UTC;
       today's data is partial and Azure reporting may be delayed. These counts are not an invoice.</p>
-    <p id="azure-signing-status" role="status"></p>
+    <p><output id="azure-signing-status"></output></p>
     <div class="row" id="azure-signing-summary"></div>
     <h3>Daily Completed Requests</h3>
     <div id="chart-azure-signing" style="height:400px"></div>
