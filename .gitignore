@@ -164,6 +164,7 @@ cython_debug/
 # generated html
 gh-pages/
 *.html
+!gh-pages-template/*.html
 
 # node modules
 node_modules/
