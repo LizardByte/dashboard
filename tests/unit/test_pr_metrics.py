@@ -404,7 +404,7 @@ def test_render_repository_page_covers_pending_statuses():
     assert "{{ '/pr-metrics/' | relative_url }}" in page
     assert '{{ site.baseurl }}' not in page
     assert 'pr-metrics-sortable' in page
-    assert '  - /assets/js/pr-metrics.js' in page
+    assert 'full_width: true\nscripts:\n  - /assets/js/pr-metrics.js' in page
     assert 'repo%3ALizardByte%2Fdemo' in page
     assert 'created%3A%3E%3D2025-12-20T00%3A00%3A00Z' in page
     assert '-review%3Anone' not in page
@@ -430,6 +430,7 @@ def test_render_index_and_write_report_pages(tmp_path):
     }
     index = pr_metrics.render_index_page(caches, now)
     assert 'Pull Request Metrics' in index
+    assert 'full_width: true\nscripts:\n  - /assets/js/pr-metrics.js' in index
     assert index.index('[demo]') < index.index('[z-empty]')
     assert '⚠️' in index
     assert "{{ '/pr-metrics/demo/' | relative_url }}" in index
