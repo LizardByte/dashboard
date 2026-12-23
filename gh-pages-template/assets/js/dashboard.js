@@ -306,7 +306,7 @@ function renderPRTable(prs) {
         </tr>`;
     });
     const headerCells = cols.map(c => `<th>${c}</th>`).join('');
-    const filterCells = cols.map(() => `<th class="p-1"><input type="search" class="form-control form-control-sm" placeholder="Filter\u2026"></th>`).join('');
+    const filterCells = cols.map(c => `<th class="p-1"><input type="search" aria-label="Filter ${c}" class="form-control form-control-sm" placeholder="Filter\u2026"></th>`).join('');
     container.innerHTML = `
         <table id="pr-datatable" class="table table-striped table-bordered table-sm w-100">
             <thead>

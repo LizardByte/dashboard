@@ -5,7 +5,8 @@
 /* Only the table needs a scroll container. Leave the toolbar focus rings visible. */
 #table-prs:has(.dt-layout-table) { overflow: visible; }
 #table-prs .dt-layout-row:not(.dt-layout-table) { justify-content: space-between; }
-#table-prs .dt-layout-table { display: block; overflow-x: auto; }
+#table-prs .dt-layout-table { display: block; overflow-x: auto; padding-block-end: 1px; }
+#pr-datatable tbody tr:last-child > * { border-bottom: 1px solid var(--jackal-border); }
 #table-prs :is(.dt-layout-cell, .dt-search) { min-width: 0; max-width: 100%; }
 #table-prs :is(.dt-search, .dt-length) {
   display: flex;
@@ -14,8 +15,11 @@
   gap: .5rem;
 }
 #table-prs :is(.dt-search input, .dt-length select) { width: auto; max-width: 100%; margin: 0; }
-#table-prs .dt-search input { flex: 1 1 11rem; min-width: 0; }
+#table-prs .dt-search > :is(input, .jackal-search-field) { flex: 1 1 11rem; min-width: 0; }
+#table-prs .dt-search .jackal-search-field input { width: 100%; padding-inline-end: 2.75rem; }
 #table-prs thead input { min-width: 4.8rem; }
+#table-prs thead .jackal-clear-search { width: 1.8rem; }
+#table-prs thead .jackal-search-field:has(> button:not([hidden])) input { padding-inline-end: 2rem; }
 #table-prs .dt-layout-start { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
 
 #summary-stats { display: flex; flex-wrap: wrap; }
