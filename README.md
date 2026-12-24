@@ -48,8 +48,10 @@ owner-qualified paths and renamed repositories with conflicting names use the cu
 After a rename, look up the new URL in `dashboard_paths.coverage_badge`.
 
 The Update workflow restores `github`, `codecov`, `readthedocs`, and `azure` data from
-`gh-pages` before collecting. Preserve the published identity catalog and these caches when
-moving or restoring a deployment to retain history. Other services and Azure collection
+the `database` branch before collecting. Until the first production snapshot exists, it reads
+the last `gh-pages` deployment. Each production build saves the updated caches and identity
+catalog to `database` before deploying the site directly through GitHub Actions. Pull requests
+read the same history without writing to either branch. Other services and Azure collection
 settings are independent of the org registry.
 
 GitHub and Codecov collections run separately for each organization. If an organization cannot
@@ -109,7 +111,7 @@ production or manual workflow run immediately. Each update also backfills at mos
 historical days, starting with the oldest dates in Azure's available 90-day window. Once a complete day has had two full
 days of reporting grace and is fetched successfully, it is finalized and never fetched again.
 Historical gaps are queried separately, so a backfill request never spans finalized days.
-Finalized history is retained indefinitely in the existing `gh-pages` branch, without Azure storage.
+Finalized history is retained indefinitely in the `database` branch, without Azure storage.
 Successfully queried days with no numeric samples remain unknown, rather than becoming zero;
 partial month and 30-day totals are labeled while history fills in.
 Queries use `SignCompleted`'s supported one-minute interval in the resource's default metric
@@ -118,7 +120,7 @@ namespace, then sum the samples into UTC days locally. Each bounded time window 
 The scheduled job runs eight times per day: one metric query per update when caught up, or at
 most two while backfilling (at most 496 queries in a 31-day month for one account). Site visitors
 read the generated JSON and never query Azure.
-Pull-request builds use only the Azure data restored from the published `gh-pages` cache and make
+Pull-request builds use only the Azure data restored from the collector cache and make
 no Azure API calls, even when signing secrets are available. Their preview displays cached counts
 when available; without published Azure data, the section stays hidden.
 No diagnostic settings, Azure Storage, Log Analytics, Event Hubs, custom metrics, or Azure alerts
