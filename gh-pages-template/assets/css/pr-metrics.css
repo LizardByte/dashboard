@@ -157,7 +157,8 @@
 #metrics #empty { padding: 2rem; text-align: center; }
 #metrics #lines { margin-top: .8rem; }
 @media (min-width: 800px) {
-  #metrics :is(th,td):first-child { position: sticky; left: 0; box-shadow: 1px 0 var(--jackal-border); }
+  /* Keep positioned status icons below the pinned column and the header above both. */
+  #metrics :is(th,td):first-child { position: sticky; left: 0; z-index: 1; box-shadow: 1px 0 var(--jackal-border); }
   #metrics td:first-child { background: var(--jackal-surface); }
 }
 @media (max-width: 1140px) {

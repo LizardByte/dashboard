@@ -484,6 +484,31 @@ test('daily activity uses UTC event dates and follows scope, including days with
     expect(chart()[2].yaxis.dtick).toBe(1);
 });
 
+test('the activity tooltip keeps contrasting text and background when the theme changes', async () => {
+    global.Plotly = {react: jest.fn()};
+    const styles = document.createElement('style');
+    styles.textContent = `
+        #activity { color: white; }
+        #trend { background-color: black; }
+        html[data-theme="light"] #activity { color: black; }
+        html[data-theme="light"] #trend { background-color: white; }
+    `;
+    document.body.append(styles);
+    start();
+    click('[data-view="activity"]');
+    const tooltip = () => global.Plotly.react.mock.calls.at(-1)[2].hoverlabel;
+    const black = 'rgb(0, 0, 0)';
+    const white = 'rgb(255, 255, 255)';
+    expect(tooltip()).toMatchObject({bgcolor: black, font: {color: white}});
+    document.documentElement.dataset.theme = 'light';
+    await Promise.resolve();
+    expect(tooltip()).toMatchObject({bgcolor: white, font: {color: black}});
+    click('[data-view="pulls"]');
+    delete document.documentElement.dataset.theme;
+    await Promise.resolve();
+    expect(global.Plotly.react).toHaveBeenCalledTimes(2);
+});
+
 test('without any snapshots the page never shows an empty backlog as a real zero', () => {
     start({'Org/demo': null});
     expect(find('#loading').textContent).toContain('No pull request snapshots');

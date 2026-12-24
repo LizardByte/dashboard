@@ -407,9 +407,11 @@ function renderTrend(root, pulls, days, built) {
     const gridcolor = resolveColor('--jackal-border');
     swatch.remove();
     const maxCount = Math.max(...traces.flatMap(trace => trace.y));
+    const font = {color: getComputedStyle(root).color};
     globalThis.Plotly.react(chart, traces, {
         margin: {l: 40, r: 24, t: 65, b: 55},
-        paper_bgcolor: 'transparent', plot_bgcolor: 'transparent', font: {color: getComputedStyle(root).color},
+        paper_bgcolor: 'transparent', plot_bgcolor: 'transparent', font,
+        hoverlabel: {bgcolor: getComputedStyle(chart).backgroundColor, bordercolor: gridcolor, font},
         legend: {orientation: 'h', y: 1.24}, hovermode: 'x unified',
         xaxis: {type: 'date', showgrid: false, fixedrange: true, tickformat: '%b %d', hoverformat: '%b %d, %Y'},
         yaxis: {range: [0, Math.max(1, Math.ceil(maxCount * 1.1))], gridcolor, fixedrange: true, dtick: maxCount < 6 ? 1 : undefined},
@@ -774,6 +776,11 @@ function initialize(root, caches, metadata, historyData) {
     }, MINUTE);
     globalThis.addEventListener('scroll', () => pinHeader(table), {passive: true});
     globalThis.addEventListener('resize', () => pinHeader(table));
+    // Plotly copies the resolved theme colors when it draws the chart.
+    const themeObserver = new MutationObserver(() => {
+        if (view === 'activity' && root.isConnected) renderTrend(get('activity'), scope, get('days').value, now);
+    });
+    themeObserver.observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
 }
 
 async function loadReport() {
