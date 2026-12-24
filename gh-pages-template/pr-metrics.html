@@ -1,0 +1,134 @@
+---
+title: Pull Request Metrics
+layout: catalog
+hide_title: true
+permalink: /pr-metrics/
+styles:
+  - /assets/css/pr-metrics.css
+scripts:
+  - /assets/js/pr-metrics.js
+---
+
+<div id="metrics" data-source="{{ '/assets/data/' | relative_url }}">
+  <a class="back" href="{{ '/' | relative_url }}"><i data-lucide="arrow-left" aria-hidden="true"></i> Dashboard</a>
+  <div class="heading">
+    <h1>Pull request metrics</h1>
+    <span id="snapshot"></span>
+  </div>
+  <output id="loading">Loading pull requests…</output>
+  <noscript>Enable JavaScript to explore pull requests.</noscript>
+
+  <div id="report" hidden>
+    <details id="coverage">
+      <summary>About this data</summary>
+      <p>All open PRs are included regardless of age. History uses submission, merge and close dates in UTC.
+        Closed counts exclude merges. Stale PRs have had no activity for 30 days or more.</p>
+      <p>Ready means open and out of draft. Needs review counts ready PRs with no submitted reviews.
+        Reviewed includes comments and dismissed reviews. Approval follows GitHub’s decision or, when absent,
+        the latest approvals and change requests from reviewers. CI shows the latest commit’s combined checks
+        when collected. A passing check or an approval alone does not guarantee mergeability.</p>
+      <p>All-time merges count the author’s merged PRs in the row’s repository and across every public
+        repository in the registered organizations, including archived projects. These counts use GitHub
+        account IDs and stay fixed when you change the history window. A dash means a total is unavailable.</p>
+      <p>Bot accounts include GitHub bots and known automation accounts. Missing account or check data
+        appears as unknown. Totals exclude unavailable repositories.</p>
+      <ul id="notices"></ul>
+    </details>
+
+    <div class="scope">
+      <label>Organization<select id="org"><option value="">All organizations</option></select></label>
+      <label>Repository<select id="repo"><option value="">All repositories</option></select></label>
+      <label>Author<select id="author"><option value="">All authors</option></select></label>
+      <label>Account<select id="account">
+        <option value="">All types</option>
+        <option>Person</option>
+        <option>Bot</option>
+        <option>Unknown</option>
+      </select></label>
+      <label>History<select id="days">
+        <option value="7">7 days</option>
+        <option value="30">30 days</option>
+        <option value="90" selected>90 days</option>
+        <option value="365">365 days</option>
+      </select></label>
+      <button type="button" class="btn" id="reset"><i data-lucide="rotate-ccw" aria-hidden="true"></i> Reset</button>
+    </div>
+
+    <p id="unavailable" hidden>Pull request data is unavailable for this selection.</p>
+    <fieldset id="totals" aria-label="Open pull request counts">
+      <button data-metric="open"><i data-lucide="git-pull-request"></i>Open<strong></strong></button>
+      <button data-metric="ready"><i data-lucide="circle-dot"></i>Ready<strong></strong></button>
+      <button data-metric="draft"><i data-lucide="git-pull-request-draft"></i>Draft<strong></strong></button>
+      <button data-metric="needs"><i data-lucide="clock"></i>Needs review<strong></strong></button>
+      <button data-metric="approved"><i data-lucide="circle-check"></i>Approved<strong></strong></button>
+      <button data-metric="changes"><i data-lucide="message-square-diff"></i>Changes requested<strong></strong></button>
+      <button data-metric="failed"><i data-lucide="circle-x"></i>Failed CI<strong></strong></button>
+    </fieldset>
+
+    <fieldset id="views" aria-label="View">
+      <button data-view="pulls">Pull requests</button>
+      <button data-view="authors">Authors</button>
+      <button data-view="repos">Repositories</button>
+      <button data-view="activity">Activity</button>
+    </fieldset>
+
+    <div id="explore">
+      <div id="filters">
+        <input id="q" type="search" aria-label="Search pull requests" placeholder="Search title, #number, repo or author">
+        <select id="state" aria-label="Pull request state">
+          <option value="open">Open</option>
+          <option value="ready">Ready</option>
+          <option value="draft">Draft</option>
+          <option value="stale">Stale</option>
+          <option value="submitted">Submitted in period</option>
+          <option value="merged">Merged in period</option>
+          <option value="closed">Closed in period</option>
+          <option value="unapproved">Merged without approval</option>
+          <option value="all">Open and history</option>
+        </select>
+        <select id="review" aria-label="Review">
+          <option value="">Any review</option>
+          <option value="none">Not reviewed</option>
+          <option value="reviewed">Reviewed</option>
+          <option value="required">Review required</option>
+          <option value="awaiting">Awaiting approval</option>
+          <option value="approved">Approved</option>
+          <option value="changes">Changes requested</option>
+        </select>
+        <select id="ci" aria-label="CI status">
+          <option value="">All CI</option>
+          <option>Passed</option>
+          <option>Failed</option>
+          <option>Pending</option>
+          <option>No checks</option>
+          <option>Unknown</option>
+        </select>
+      </div>
+
+      <div id="results">
+        <div class="results-bar">
+          <output id="count"></output>
+          <div id="pager">
+            <button class="btn" id="prev" aria-label="Previous page">‹</button>
+            <span id="page"></span>
+            <button class="btn" id="next" aria-label="Next page">›</button>
+          </div>
+        </div>
+        <section class="table-responsive" aria-label="Sortable results"></section>
+        <p id="empty" hidden>No matches. Try changing the filters or resetting the view.</p>
+      </div>
+      <div id="activity" hidden>
+        <h2>Last <span id="activity-days">90</span> days</h2>
+        <div id="outcomes"></div>
+        <h3>Time from submission for merged PRs</h3>
+        <div class="table-responsive">
+          <table>
+            <thead><tr><th>Event</th><th>PRs with event</th><th>Median</th><th>75th percentile</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p id="lines"></p>
+      </div>
+    </div>
+  </div>
+</div>

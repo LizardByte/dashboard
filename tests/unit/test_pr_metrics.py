@@ -1,13 +1,14 @@
 # standard imports
 import json
 from datetime import datetime, timedelta, timezone
+from threading import Event
 from types import SimpleNamespace
 
 # lib imports
 import pytest
 
 # local imports
-from src import pr_metrics
+from src import helpers, pr_metrics
 
 
 class FakeResponse:
@@ -91,11 +92,6 @@ def test_datetime_and_active_repo_helpers():
     parsed = pr_metrics._parse_datetime('2026-01-01T00:00:00Z')
     assert pr_metrics._isoformat(parsed) == '2026-01-01T00:00:00+00:00'
     assert pr_metrics._isoformat(None) is None
-    now = datetime(2026, 1, 2, 3, 4, 5, 6789, tzinfo=timezone.utc)
-    cutoff = pr_metrics._window_cutoff(now, 1)
-    assert cutoff == datetime(2026, 1, 1, 3, 4, 5, tzinfo=timezone.utc)
-    assert pr_metrics._search_timestamp(cutoff) == '2026-01-01T03:04:05Z'
-
     assert pr_metrics.is_active_repo({'topics': None})
     assert not pr_metrics.is_active_repo({'private': True})
     assert not pr_metrics.is_active_repo({'archived': True})
@@ -118,7 +114,7 @@ def test_cache_helpers(monkeypatch, tmp_path):
     cache = {
         'cache_version': pr_metrics.CACHE_VERSION,
         'history_days': pr_metrics.HISTORY_DAYS,
-        'collected_at': (now - timedelta(hours=1)).isoformat(),
+        'collected_at': (now - timedelta(minutes=5)).isoformat(),
         'pull_requests': [],
     }
     path.write_text(json.dumps(cache), encoding='utf-8')
@@ -199,9 +195,18 @@ def test_normalize_pull_handles_reviews_and_missing_optional_data():
 
 def test_fetch_connection_paginates_and_stops_at_cutoff(monkeypatch):
     repo = SimpleNamespace(name='demo', owner=SimpleNamespace(login='LizardByte'))
+    first = datetime(2026, 3, 20, tzinfo=timezone.utc)
+    second = first + timedelta(seconds=1)
+    observations = iter([first, second])
+
+    class PageClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return next(observations)
+
     pages = [
         {
-            'nodes': [_node(1, updated='2026-03-01T00:00:00Z')],
+            'nodes': [_node(5, updated='2026-03-02T00:00:00Z'), _node(1, updated='2026-03-01T00:00:00Z')],
             'pageInfo': {'hasNextPage': True, 'endCursor': 'next'},
         },
         {
@@ -220,10 +225,12 @@ def test_fetch_connection_paginates_and_stops_at_cutoff(monkeypatch):
         return pages.pop(0)
 
     monkeypatch.setattr(pr_metrics, '_graphql_connection', fake_connection)
+    monkeypatch.setattr(pr_metrics, 'datetime', PageClock)
     pulls = pr_metrics._fetch_connection(
         repo, {}, object(), ['CLOSED'], datetime(2026, 1, 1, tzinfo=timezone.utc))
 
-    assert [pull['number'] for pull in pulls] == [1, 2]
+    assert [pull['number'] for pull in pulls] == [5, 1, 2]
+    assert [pull['author_observed_at'] for pull in pulls] == [first.isoformat(), first.isoformat(), second.isoformat()]
     assert variables[0]['cursor'] is None
     assert variables[1]['cursor'] == 'next'
 
@@ -254,7 +261,7 @@ def test_fetch_repository_combines_deduplicates_and_sorts(monkeypatch):
         ]
 
     monkeypatch.setattr(pr_metrics, '_fetch_connection', fake_fetch)
-    pulls = pr_metrics.fetch_repository(repo, {}, object(), now)
+    pulls = pr_metrics.fetch_repository(repo, {}, object(), now)['pull_requests']
 
     assert [pull['number'] for pull in pulls] == [2, 1]
     assert calls[0] == (['OPEN'], None)
@@ -267,7 +274,7 @@ def test_refresh_repository_uses_fresh_cache_and_writes_stale_cache(monkeypatch,
     repo = SimpleNamespace(name='demo', owner=SimpleNamespace(login='LizardByte'))
     fresh = {
         'repository': 'demo',
-        'collected_at': (now - timedelta(hours=1)).isoformat(),
+        'collected_at': (now - timedelta(minutes=5)).isoformat(),
         'cache_version': pr_metrics.CACHE_VERSION,
         'history_days': pr_metrics.HISTORY_DAYS,
         'pull_requests': [],
@@ -275,11 +282,11 @@ def test_refresh_repository_uses_fresh_cache_and_writes_stale_cache(monkeypatch,
     path = tmp_path / 'github' / 'prMetrics' / 'demo.json'
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps(fresh), encoding='utf-8')
-    monkeypatch.setattr(pr_metrics, 'fetch_repository', lambda *args: pytest.fail('unexpected fetch'))
+    monkeypatch.setattr(pr_metrics, '_fetch_connection', lambda *args: pytest.fail('unexpected fetch'))
     assert not pr_metrics.refresh_repository(repo, str(tmp_path), {}, object(), now)
 
     path.write_text(json.dumps({**fresh, 'collected_at': '2026-01-01T00:00:00+00:00'}), encoding='utf-8')
-    monkeypatch.setattr(pr_metrics, 'fetch_repository', lambda *args: [_pull(1)])
+    monkeypatch.setattr(pr_metrics, '_fetch_connection', lambda *args: [_pull(1)])
     assert pr_metrics.refresh_repository(repo, str(tmp_path), {}, object(), now)
     written = json.loads(path.read_text(encoding='utf-8'))
     assert written['pull_requests'][0]['number'] == 1
@@ -290,162 +297,230 @@ def test_refresh_repository_uses_fresh_cache_and_writes_stale_cache(monkeypatch,
     assert pr_metrics.refresh_repository(repo, str(tmp_path), {}, object())
 
 
-def test_calculation_and_formatting_helpers():
-    now = datetime(2026, 3, 20, tzinfo=timezone.utc)
-    pulls = [
-        _pull(1, draft=True),
-        _pull(2, updated_at='2026-01-01T00:00:00+00:00'),
-        _pull(3, review_count=1),
-        _pull(4, review_count=1, review_decision='CHANGES_REQUESTED'),
-        _pull(5, review_count=1, review_decision='APPROVED', first_approval_at='2026-01-02T00:00:00+00:00'),
-        _pull(6, created_at=None, updated_at=None),
-        _pull(
-            7,
-            state='merged',
-            created_at='2026-02-01T00:00:00+00:00',
-            updated_at='2026-02-04T00:00:00+00:00',
-            merged_at='2026-02-04T00:00:00+00:00',
-            closed_at='2026-02-04T00:00:00+00:00',
-            review_count=1,
-            first_review_at='2026-02-02T00:00:00+00:00',
-            first_approval_at='2026-02-03T00:00:00+00:00',
-        ),
-        _pull(
-            8,
-            state='merged',
-            created_at='2026-02-10T00:00:00+00:00',
-            updated_at='2026-02-12T00:00:00+00:00',
-            merged_at='2026-02-12T00:00:00+00:00',
-            closed_at='2026-02-12T00:00:00+00:00',
-        ),
-        _pull(9, state='closed', closed_at='2026-02-15T00:00:00+00:00'),
-        _pull(
-            10,
-            state='merged',
-            created_at='2025-01-01T00:00:00+00:00',
-            updated_at='2025-01-02T00:00:00+00:00',
-            merged_at='2025-01-02T00:00:00+00:00',
-        ),
+def test_normalize_decisions_bots_and_checks():
+    node = _node()
+    node.update({
+        'latestOpinionatedReviews': {'nodes': [{'state': 'APPROVED'}]},
+        'author': {'id': 'bot1', 'login': 'renovate', '__typename': 'Bot'},
+        'commits': {'nodes': [{'commit': {'statusCheckRollup': {'state': 'FAILURE'}}}]},
+    })
+    normalized = pr_metrics._normalize_pull('demo', node)
+    assert normalized['review_decision'] == 'APPROVED'
+    assert normalized['is_bot']
+    assert normalized['author_id'] == 'bot1'
+    assert normalized['author'] == 'renovate[bot]'
+    assert normalized['check_state'] == 'FAILURE'
+    node['latestOpinionatedReviews']['nodes'].append({'state': 'CHANGES_REQUESTED'})
+    node['commits']['nodes'][0]['commit']['statusCheckRollup'] = None
+    assert pr_metrics._normalize_pull('demo', node)['review_decision'] == 'CHANGES_REQUESTED'
+    assert pr_metrics._normalize_pull('demo', node)['check_state'] == 'NONE'
+    node['reviewDecision'] = 'REVIEW_REQUIRED'
+    assert pr_metrics._normalize_pull('demo', node)['review_decision'] == 'REVIEW_REQUIRED'
+    assert pr_metrics._normalize_pull('demo', _node())['check_state'] is None
+
+
+def test_open_snapshot_supplies_main_dashboard_fields(fake_repo, tmp_path, monkeypatch):
+    from src import builder, updater
+    node = _node()
+    node.update({'labels': {'nodes': [{'name': 'fix'}]}, 'assignees': {'nodes': [{'login': 'alice'}]},
+                 'milestone': {'title': 'v1'}})
+    pages = [
+        FakeResponse({'data': {'repository': {'pullRequests': {'nodes': [node]}}}}),
+        FakeResponse({'data': {'repository': {'pullRequests': {'nodes': [_node(2, 'CLOSED')]}}}}),
     ]
-    metrics = pr_metrics.calculate(pulls, now)
-
-    assert metrics['open'] == 6
-    assert metrics['draft'] == 1
-    assert metrics['not_reviewed'] == 3
-    assert metrics['awaiting_approval'] == 1
-    assert metrics['changes_requested'] == 1
-    assert metrics['stale'] == 1
-    assert metrics['opened'] == 8
-    assert metrics['merged'] == 2
-    assert metrics['closed_unmerged'] == 1
-    assert metrics['merge_rate'] == pytest.approx(200 / 3)
-    assert metrics['median_merge_hours'] == pytest.approx(60)
-    assert metrics['p75_merge_hours'] == pytest.approx(66)
-    assert metrics['merged_without_review'] == 1
-    assert metrics['merged_without_approval'] == 1
-    assert metrics['additions'] == 20
-    assert metrics['pending'][-1]['age_days'] == 0
-    assert pr_metrics._is_awaiting_approval(_pull(11, review_decision='REVIEW_REQUIRED'))
-
-    reopened = _pull(12, closed_at='2026-03-01T00:00:00+00:00')
-    assert pr_metrics.calculate([reopened], now)['closed_unmerged'] == 0
-
-    empty = pr_metrics.calculate([], now)
-    assert empty['merge_rate'] is None
-    assert empty['median_merge_hours'] is None
-    assert pr_metrics._hours_between(None, None) is None
-    assert pr_metrics._percentile([], 0.75) is None
-    assert pr_metrics._percentile([4], 0.75) == 4
-    assert pr_metrics._format_duration(None) == '—'
-    assert pr_metrics._format_duration(12) == '12.0 h'
-    assert pr_metrics._format_duration(48) == '2.0 d'
-    assert pr_metrics._format_percent(None) == '—'
-    assert pr_metrics._format_percent(50) == '50.0%'
-    assert pr_metrics._markdown_text('a\\[b]|c\nd') == r'a\\\[b\]\|c d'
-    assert pr_metrics._markdown_text(None) == ''
-    org_search = pr_metrics._github_search(None, ['is:open', 'review:none'])
-    assert 'org%3ALizardByte' in org_search
-    assert 'review%3Anone' in org_search
-    repo_search = pr_metrics._metric_link(2, 'demo', 'is:merged')
-    assert repo_search.startswith('[2](https://github.com/pulls?q=')
-    assert 'repo%3ALizardByte%2Fdemo' in repo_search
-    assert pr_metrics._format_reactions(None) == '0'
-    assert pr_metrics._format_reactions([
-        {'content': 'CUSTOM', 'count': 1},
-        {'content': 'HEART', 'count': 2},
-        {'content': 'THUMBS_UP', 'count': 3},
-        {'content': 'LAUGH', 'count': 0},
-    ]) == '6 — 👍 3 ❤️ 2 CUSTOM 1'
+    session = FakeSession(pages)
+    monkeypatch.setattr(updater, 'BASE_DIR', str(tmp_path))
+    pr_metrics.refresh_repository(fake_repo, str(tmp_path), {}, session)
+    assert session.calls[0]['json']['variables']['open']
+    assert not session.calls[1]['json']['variables']['open']
+    summaries = updater._collect_open_pulls(fake_repo)
+    assert summaries == [{
+        'number': 1, 'title': 'PR 1', 'author': 'author', 'labels': ['fix'], 'assignees': ['alice'],
+        'milestone': 'v1', 'created_at': node['createdAt'], 'updated_at': node['updatedAt'], 'draft': False,
+    }]
+    cache = pr_metrics.report_cache(str(tmp_path), fake_repo.raw_data)
+    assert builder._get_prs(str(tmp_path), 'demo', cache) == summaries
 
 
-def test_render_repository_page_covers_pending_statuses():
+def test_incremental_refresh_reconciles_reopened_and_completed_pulls(monkeypatch, fake_repo):
     now = datetime(2026, 3, 20, tzinfo=timezone.utc)
+    last = now - timedelta(hours=3)
     cache = {
-        'collected_at': '2026-03-20T00:00:00+00:00',
-        'pull_requests': [
-            _pull(1, title='Needs | review', reactions=[
-                {'content': 'THUMBS_UP', 'count': 2},
-                {'content': 'HEART', 'count': 1},
-            ]),
-            _pull(2, review_count=1, review_decision='CHANGES_REQUESTED'),
-            _pull(3, review_count=1, review_decision='APPROVED'),
-            _pull(4, review_count=1),
-            _pull(5, review_count=1, first_approval_at='2026-03-01T00:00:00+00:00'),
+        'cache_version': pr_metrics.CACHE_VERSION, 'history_days': pr_metrics.HISTORY_DAYS,
+        'collected_at': last.isoformat(), 'pull_requests': [
+            _pull(1, state='closed'), _pull(2), _pull(3, state='merged', author_observed_at=last.isoformat()),
+            _pull(4, state='closed', updated_at='2024-01-01T00:00:00Z'), _pull(5),
         ],
     }
-    page = pr_metrics.render_repository_page('demo', cache, now)
-    assert 'PR Metrics - demo' in page
-    assert 'Needs \\| review' in page
-    assert 'Not reviewed' in page
-    assert 'Changes requested' in page
-    assert 'Approved' in page
-    assert 'Awaiting approval' in page
-    assert '[3 — 👍 2 ❤️ 1](https://github.com/LizardByte/demo/pull/1)' in page
-    assert "{{ '/pr-metrics/' | relative_url }}" in page
-    assert '{{ site.baseurl }}' not in page
-    assert 'pr-metrics-sortable' in page
-    assert 'full_width: true\nscripts:\n  - /assets/js/pr-metrics.js' in page
-    assert 'repo%3ALizardByte%2Fdemo' in page
-    assert 'created%3A%3E%3D2025-12-20T00%3A00%3A00Z' in page
-    assert '-review%3Anone' not in page
-    assert '-review%3Aapproved' not in page
 
-    unavailable = pr_metrics.render_repository_page('empty', None, now)
-    assert 'have not been collected' in unavailable
-    assert 'No ready pull requests' in unavailable
+    def fetch(repo, headers, session, states, cutoff=None):
+        if states == ['OPEN']:
+            return [_pull(1)]
+        assert cutoff == last - timedelta(days=1)
+        return [_pull(2, state='merged')]
 
-    invalid_timestamp = pr_metrics.render_repository_page(
-        'invalid', {'collected_at': 'bad', 'pull_requests': []}, now)
-    assert 'Data collected: **unavailable**' in invalid_timestamp
+    monkeypatch.setattr(pr_metrics, '_fetch_connection', fetch)
+    pulls = pr_metrics.fetch_repository(fake_repo, {}, object(), now, cache)['pull_requests']
+    assert {pr['number']: pr['state'] for pr in pulls} == {1: 'open', 2: 'merged', 3: 'merged'}
+    assert next(pr for pr in pulls if pr['number'] == 3)['author_observed_at'] == last.isoformat()
 
 
-def test_render_index_and_write_report_pages(tmp_path):
+def test_history_failure_preserves_fresh_backlog_and_retries_from_last_success(monkeypatch, fake_repo):
     now = datetime(2026, 3, 20, tzinfo=timezone.utc)
-    caches = {
-        'z-empty': None,
-        'demo': {
-            'collected_at': now.isoformat(),
-            'pull_requests': [_pull(1)],
-        },
+    last = now - timedelta(days=3)
+    cache = {
+        'cache_version': pr_metrics.CACHE_VERSION, 'history_days': pr_metrics.HISTORY_DAYS,
+        'collected_at': last.isoformat(), 'pull_requests': [_pull(1), _pull(2, state='merged')],
     }
-    index = pr_metrics.render_index_page(caches, now)
-    assert 'Pull Request Metrics' in index
-    assert 'full_width: true\nscripts:\n  - /assets/js/pr-metrics.js' in index
-    assert index.index('[demo]') < index.index('[z-empty]')
-    assert '⚠️' in index
-    assert "{{ '/pr-metrics/demo/' | relative_url }}" in index
-    assert '{{ site.baseurl }}' not in index
-    assert 'org%3ALizardByte' in index
-    assert 'pr-metrics-sortable' in index
+    session = FakeSession([
+        FakeResponse({'data': {'repository': {'pullRequests': {'nodes': [_node(3)]}}}}),
+        FakeResponse(status=502),
+    ])
+    partial = pr_metrics.fetch_repository(fake_repo, {}, session, now, cache)
+    assert partial['history_checkpoint'] == last.isoformat()
+    assert {pr['number'] for pr in partial['pull_requests']} == {2, 3}
 
-    report_dir = tmp_path / 'pr-metrics'
-    report_dir.mkdir()
-    (report_dir / 'stale.md').write_text('old', encoding='utf-8')
-    (report_dir / 'keep.txt').write_text('keep', encoding='utf-8')
-    pr_metrics.write_report_pages(str(tmp_path), caches, now)
+    def retry(repository, headers, session, states, cutoff=None):
+        if states == ['OPEN']:
+            return [_pull(3)]
+        assert cutoff == last - pr_metrics.HISTORY_OVERLAP
+        return [_pull(1, state='merged')]
 
-    assert (report_dir / 'index.md').exists()
-    assert (report_dir / 'demo.md').exists()
-    assert (report_dir / 'z-empty.md').exists()
-    assert not (report_dir / 'stale.md').exists()
-    assert (report_dir / 'keep.txt').exists()
+    monkeypatch.setattr(pr_metrics, '_fetch_connection', retry)
+    complete = pr_metrics.fetch_repository(fake_repo, {}, object(), now, partial)
+    assert {pr['number'] for pr in complete['pull_requests']} == {1, 2, 3}
+    assert 'history_checkpoint' not in complete
+
+
+def test_history_timeout_publishes_fresh_backlog_before_worker_finishes(monkeypatch, fake_repo, tmp_path):
+    from src import builder, updater
+    now = datetime.now(timezone.utc)
+    checkpoint = (now - timedelta(days=3)).isoformat()
+    path = tmp_path / 'github/prMetrics/demo.json'
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({
+        'cache_version': pr_metrics.CACHE_VERSION, 'history_days': pr_metrics.HISTORY_DAYS,
+        'collected_at': (now - timedelta(hours=2)).isoformat(), 'history_checkpoint': checkpoint,
+        'pull_requests': [_pull(1), _pull(2, state='merged', updated_at=checkpoint)],
+    }))
+    started, release, finished = Event(), Event(), Event()
+
+    def fetch(repo, headers, session, states, cutoff=None):
+        if states == ['OPEN']:
+            return [_pull(3, assignees=[], milestone=None, updated_at=now.isoformat())]
+        started.set()
+        assert release.wait(10)
+        return [_pull(1, state='closed'), _pull(3, state='merged', merged_at=now.isoformat())]
+
+    def refresh():
+        try:
+            return pr_metrics.refresh_repository(fake_repo, str(tmp_path), {}, object(), now)
+        finally:
+            finished.set()
+
+    monkeypatch.setattr(updater, 'BASE_DIR', str(tmp_path))
+    monkeypatch.setattr(pr_metrics, '_fetch_connection', fetch)
+    try:
+        assert updater._run_github_repo_step(fake_repo, 'PR metrics', refresh, timeout=0.1) is None
+        assert started.wait(5)
+        partial = pr_metrics.load_cache(str(tmp_path), 'demo')
+        assert [pr['number'] for pr in partial['pull_requests']] == [3, 2]
+        assert partial['history_checkpoint'] == checkpoint
+        copied = updater._collect_open_pulls(fake_repo)
+        assert [pr['number'] for pr in copied] == [3]
+        helpers.write_json_files(tmp_path / 'github/pulls/demo', copied, base_dir=tmp_path)
+    finally:
+        release.set()
+        finished.wait(5)
+
+    complete = pr_metrics.load_cache(str(tmp_path), 'demo')
+    assert 'history_checkpoint' not in complete
+    assert {pr['number'] for pr in complete['pull_requests']} == {1, 2, 3}
+
+    # The earlier open summary is now obsolete. Both exports must use the same snapshot.
+    template = tmp_path / 'site'
+    monkeypatch.setattr(builder, 'BASE_DIR', str(tmp_path))
+    monkeypatch.setattr(builder, 'TEMPLATE_DIR', str(template))
+    helpers.write_json_files(tmp_path / 'github/repos', [fake_repo.raw_data], base_dir=tmp_path)
+    builder.build()
+    data = template / 'assets/data'
+    metrics = json.loads((data / 'pr_metrics.json').read_text())['demo']
+    assert {pr['number']: pr['state'] for pr in metrics['pull_requests']} == {1: 'closed', 2: 'merged', 3: 'merged'}
+    assert json.loads((data / 'prs.json').read_text()) == []
+    assert json.loads((data / 'repos.json').read_text())[0]['prs'] == 0
+
+
+def test_atomic_cache_preserves_backlog_if_final_write_fails(monkeypatch, fake_repo, tmp_path):
+    # A serialization error after writing part of the JSON must leave a readable cache.
+    responses = iter([[_pull(1)], [_pull(2, state='merged', title=object())]])
+    monkeypatch.setattr(pr_metrics, '_fetch_connection', lambda *args: next(responses))
+    directory = str(tmp_path)
+    session = object()
+    with pytest.raises(TypeError, match='JSON serializable'):
+        pr_metrics.refresh_repository(fake_repo, directory, {}, session)
+    partial = pr_metrics.load_cache(directory, 'demo')
+    assert partial['pull_requests'] == [_pull(1)]
+    assert partial['history_checkpoint'] is None
+    assert [path.name for path in (tmp_path / 'github/prMetrics').iterdir()] == ['demo.json']
+
+
+def test_report_rebuilds_canonical_links_and_redirects(tmp_path):
+    repo = {'name': 'demo', 'full_name': 'New/demo', 'dashboard_key': 'old', 'dashboard_aliases': ['Old/demo']}
+    path = tmp_path / 'github/prMetrics/old.json'
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({'pull_requests': [
+        _pull(1, author='renovate'), _pull(2, author='person'), _pull(3, is_bot=False),
+    ]}))
+    cache = pr_metrics.report_cache(str(tmp_path), repo)
+    assert cache['repository'] == 'New/demo'
+    first, second, third = cache['pull_requests']
+    assert first['url'] == 'https://github.com/New/demo/pull/1'
+    assert first['repository'] == 'New/demo'
+    assert first['is_bot']
+    assert second.get('is_bot') is None
+    assert third['is_bot'] is False
+
+    directory = tmp_path / 'pr-metrics'
+    directory.mkdir()
+    (directory / 'index.md').write_text('---\npermalink: /pr-metrics/\n---')
+    (directory / 'keep.txt').write_text('keep')
+    pr_metrics.write_redirects(str(tmp_path), [repo])
+    assert not (directory / 'index.md').exists()
+    assert (directory / 'keep.txt').exists()
+    for route in ['old', 'Old/demo', 'New/demo']:
+        html = (directory / f'{route}.html').read_text()
+        assert f'permalink: /pr-metrics/{route}/' in html
+        assert 'http-equiv="refresh"' in html
+        assert "{{ '/pr-metrics/' | relative_url }}?repo=New%2Fdemo" in html
+
+
+def _author_page(nodes, total=3, more=False, cursor='next'):
+    page = {
+        'nodes': [{'number': number, 'author': {'id': author} if author else None} for number, author in nodes],
+        'totalCount': total, 'pageInfo': {'hasNextPage': more, 'endCursor': cursor},
+    }
+    return FakeResponse({'data': {'repository': {'pullRequests': page}}})
+
+
+def test_all_time_authors_reuse_history_and_preserve_last_complete_cache(tmp_path, fake_repo):
+    directory = str(tmp_path)
+    repo = fake_repo.raw_data
+    assert pr_metrics.author_counts(directory, repo) is None
+    file = tmp_path / 'github/prAuthors/demo.json'
+    file.parent.mkdir(parents=True)
+    file.write_text('malformed')
+    session = FakeSession([_author_page([(1, 'A'), (2, None)], more=True), _author_page([(3, 'A')])])
+    pr_metrics.refresh_authors(fake_repo, directory, {}, session)
+    assert session.calls[1]['json']['variables']['cursor'] == 'next'
+    assert 'states: [MERGED]' in session.calls[0]['json']['query']
+    assert pr_metrics.author_counts(directory, repo)['counts'] == {'A': 2}
+
+    # Updates on old PRs do not double count them or obscure a merge on a later page.
+    session = FakeSession([_author_page([(1, 'A')], 4, True), _author_page([(4, 'B')], 4, True)])
+    pr_metrics.refresh_authors(fake_repo, directory, {}, session)
+    assert pr_metrics.author_counts(directory, repo)['counts'] == {'A': 2, 'B': 1}
+    for page in [_author_page([], 2), _author_page([], 5, True, None)]:
+        session = FakeSession([page])
+        with pytest.raises(RuntimeError):
+            pr_metrics.refresh_authors(fake_repo, directory, {}, session)
+    assert pr_metrics.author_counts(directory, repo)['counts'] == {'A': 2, 'B': 1}

@@ -236,10 +236,9 @@ def test_builder_reads_distinct_keys_and_publishes_canonical_links_and_legacy_re
     pulls = json.loads((template / 'assets/data/prs.json').read_text(encoding='utf-8'))
     assert [(pull['repo'], pull['number']) for pull in pulls] == [('New/demo', 1), ('Other/demo', 1)]
     assert json.loads((template / 'assets/data/star_history.json').read_text(encoding='utf-8'))[0]['repo'] == 'New/demo'
-    assert 'permalink: /pr-metrics/demo/' in (template / 'pr-metrics/demo.md').read_text(encoding='utf-8')
-    assert 'repo%3ANew%2Fdemo' in (template / 'pr-metrics/New/demo.md').read_text(encoding='utf-8')
-    index = (template / 'pr-metrics/index.md').read_text(encoding='utf-8')
-    assert 'org%3ANew+org%3AOther' in index
+    for route in ['demo', 'Old/demo', 'New/demo']:
+        assert 'repo=New%2Fdemo' in (template / f'pr-metrics/{route}.html').read_text()
+    assert 'repo=Other%2Fdemo' in (template / 'pr-metrics/Other/demo.html').read_text()
 
 
 def test_transferred_star_and_commit_caches_still_resolve_under_original_key(monkeypatch, tmp_path):

@@ -108,7 +108,11 @@ def _get_languages(base_dir: str, name: str) -> dict:
         return {}
 
 
-def _get_prs(base_dir: str, name: str) -> list:
+def _get_prs(base_dir: str, name: str, cache: dict | None = None) -> list:
+    # History can finish after the updater saved its open PRs. Use the same snapshot as the metrics export.
+    if pr_metrics.cache_is_fresh(cache, datetime.now(timezone.utc)):
+        return pr_metrics.open_pull_summaries(cache)
+
     safe = _safe_name(name)
     pulls_path = os.path.join(base_dir, 'github', 'pulls', f'{safe}.json')
     if not os.path.exists(pulls_path):
@@ -351,14 +355,14 @@ def build():
         if not coverage and coverage_hist:
             coverage = max(coverage_hist, key=lambda e: e.get('date', '')).get('coverage', 0.0)
         languages = _get_languages(BASE_DIR, key)
-        prs = _get_prs(BASE_DIR, key)
         issues = _get_issues(BASE_DIR, key)
         commit_activity.extend({**entry, 'repo': name} for entry in _get_commit_activity(BASE_DIR, key))
         star_history.extend({**entry, 'repo': name} for entry in _get_star_history(BASE_DIR, key))
         code_scanning_open = _get_code_scanning_open(BASE_DIR, key)
         code_scanning_history.extend({**entry, 'repo': name} for entry in _get_code_scanning_history(BASE_DIR, key))
         if pr_metrics.is_active_repo(repo):
-            pr_metric_caches[name] = pr_metrics.load_cache(BASE_DIR, key)
+            pr_metric_caches[name] = pr_metrics.report_cache(BASE_DIR, repo)
+        prs = _get_prs(BASE_DIR, key, pr_metric_caches.get(name))
 
         repos.append(_build_repo_entry(repo, coverage, languages, prs, issues, rtd_repos, code_scanning_open))
         prs_all.extend({'repo': name, **pr} for pr in prs)
@@ -379,6 +383,10 @@ def build():
     write_json('star_history.json', star_history)
     write_json('code_scanning_history.json', code_scanning_history)
     write_json('pr_metrics.json', pr_metric_caches)
+    write_json('pr_authors.json', {
+        catalog.full_name(repo): pr_metrics.author_counts(BASE_DIR, repo)
+        for repo in raw_repos if not repo.get('private')
+    })
     write_json('azure_signing.json', azure_signing.load_data(BASE_DIR))
     now = datetime.now(timezone.utc)
     collection = catalog.read_json(os.path.join(BASE_DIR, 'github', 'catalog.json'), {})
@@ -398,9 +406,7 @@ def build():
         _build_followers_shields_badge(collection),
         base_dir=BASE_DIR,
     )
-    aliases = {catalog.cache_key(repo): catalog.full_name(repo) for repo in raw_repos
-               if pr_metrics.is_active_repo(repo) and catalog.cache_key(repo) != catalog.full_name(repo)}
-    pr_metrics.write_report_pages(TEMPLATE_DIR, pr_metric_caches, now, aliases)
+    pr_metrics.write_redirects(TEMPLATE_DIR, raw_repos)
 
     log.info('Dashboard build complete.')
 

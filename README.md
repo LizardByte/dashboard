@@ -38,8 +38,8 @@ them from the repository's current name or owner.
 On the first run, it restores existing storage keys from the published `github/repos.json`.
 Those keys stay unchanged across transfers and renames, preserving banner URLs, star and
 coverage history, commit activity, and PR caches. New repositories use `owner/name` storage
-keys, keeping repositories with the same name in different orgs separate. PR metrics pages
-also retain their original report routes. Coverage points from destination Codecov projects
+keys, keeping repositories with the same name in different orgs separate. Old PR report URLs
+redirect to the repository filter on the shared page. Coverage points from destination Codecov projects
 are merged into the existing series by timestamp.
 
 The build regenerates Codecov badge URLs using current repository names and cached coverage data.
@@ -64,6 +64,37 @@ The existing `GITHUB_TOKEN` and `CODECOV_TOKEN` collector credentials need acces
 organizations; the workflow supplies these from `GH_BOT_TOKEN` (or `GITHUB_TOKEN`) and
 `CODECOV_API_TOKEN`, respectively. Read the Docs projects are matched by full GitHub identity,
 including saved pre-transfer URLs.
+
+## Pull request metrics
+
+The [PR dashboard](https://app.lizardbyte.dev/dashboard/pr-metrics/) has pull request, author,
+repository and activity views. Pick an organization, repository, author or account type to narrow
+all four views. The URL preserves the selection. Click a backlog or activity count to inspect its
+PRs, then use the PR title or CI status to open GitHub. Column headings sort the entire result
+before pagination.
+
+- The backlog includes every open PR in active public repositories outside the `package-manager`
+  topic. Ready means open and out of draft. Needs review counts ready PRs with no submitted reviews,
+  including PRs where GitHub requires review. A submitted comment counts as a review. The current
+  decision takes precedence over earlier approvals. Without a decision, the most recent opinions
+  from reviewers determine whether the PR has approval or requested changes.
+- CI uses the latest PR commit's combined checks and commit statuses at collection time. Missing
+  data, no checks and pending checks are separate states. Bot detection uses GitHub's account
+  type and the dashboard's known automation accounts.
+- History covers 7, 30, 90 or 365 days ending at the site build. Submitted, merged and closed
+  use their respective event dates. Closed excludes merges. The merge rate divides merges by
+  all completions. Lead times use merged PRs with a recorded event.
+- The two all-time columns count merged PRs by GitHub account ID in the row's repository and in
+  **all public repositories** across the registered organizations, including archived projects.
+  Both counts include the current PR if merged. On the Authors view, select a repository to see
+  its all-time column. A missing account or incomplete history shows a dash. Collection notices
+  identify missing snapshots and those more than six hours older than the build.
+
+The scheduled collector refreshes open PRs and reuses that snapshot for the main dashboard.
+It refreshes completed PRs updated since the previous collection with a one-day overlap.
+The first run builds a year of detail and a separate merged-PR index in `github/prAuthors`.
+Later runs reconcile PR numbers against GitHub's merged count and publish only per-author
+totals in `assets/data/pr_authors.json`. Dashboard visitors do not need a GitHub token.
 
 ## Combined GitHub stars badge
 

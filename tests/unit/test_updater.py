@@ -639,6 +639,8 @@ def test_update_github(monkeypatch, tmp_path):
         '_collect_pr_metrics',
         lambda repos, headers: metric_repos.extend(repo.name for repo in repos),
     )
+    authors = []
+    monkeypatch.setattr(updater.pr_metrics, 'refresh_authors', lambda repo, *args: authors.append(repo.name))
     processed = []
     monkeypatch.setattr(updater, '_process_github_repo', lambda repo, headers, graphql_url: processed.append(repo.name))
     monkeypatch.setattr(updater, 'BASE_DIR', str(tmp_path))
@@ -648,6 +650,7 @@ def test_update_github(monkeypatch, tmp_path):
     assert any(path.endswith(('github\\repos', 'github/repos')) for path, _ in writes)
     assert commit_repos == ['active', 'pending']
     assert metric_repos == ['active', 'pending']
+    assert authors == ['active', 'pending', 'archived']
     assert processed == ['active', 'pending']
 
 
