@@ -71,19 +71,29 @@ The [PR dashboard](https://app.lizardbyte.dev/dashboard/pr-metrics/) has pull re
 repository and activity views. Pick an organization, repository, author or account type to narrow
 all four views. The URL preserves the selection. Click a backlog or activity count to inspect its
 PRs, then use the PR title or CI status to open GitHub. Column headings sort the entire result
-before pagination.
+before pagination. The menus narrow as you select filters. In the pull request view they also
+take the search text, state, review and CI filters into account.
+
+The page shows the elapsed time since the last build and estimates the next refresh in your
+local time zone using the three-hour schedule. A yellow warning indicates a late refresh.
+Open PR ages and time since last activity update every minute. Completed PR ages stop at
+merge or closure. Reload the page to pick up the latest GitHub snapshot.
 
 - The backlog includes every open PR in active public repositories outside the `package-manager`
   topic. Ready means open and out of draft. Needs review counts ready PRs with no submitted reviews,
   including PRs where GitHub requires review. A submitted comment counts as a review. The current
   decision takes precedence over earlier approvals. Without a decision, the most recent opinions
   from reviewers determine whether the PR has approval or requested changes.
-- CI uses the latest PR commit's combined checks and commit statuses at collection time. Missing
-  data, no checks and pending checks are separate states. Bot detection uses GitHub's account
-  type and the dashboard's known automation accounts.
+- The CI icon shows the latest commit's combined result. The fraction counts successful check
+  runs and commit statuses out of all reported checks, including pending, neutral and skipped
+  ones. Hover over a status to read its meaning. Missing data, no checks and pending checks
+  are separate states. Bot detection uses GitHub's account type and known automation accounts.
+- Comments shows GitHub's total comment count. Closes links public issues the PR may close,
+  including issues in other repositories. For more than 100 references, follow the PR link.
 - History covers 7, 30, 90 or 365 days ending at the site build. Submitted, merged and closed
   use their respective event dates. Closed excludes merges. The merge rate divides merges by
-  all completions. Lead times use merged PRs with a recorded event.
+  all completions. The Activity chart groups these events by UTC day, including partial days
+  at the ends of the window. Lead times use merged PRs with a recorded event.
 - The two all-time columns count merged PRs by GitHub account ID in the row's repository and in
   **all public repositories** across the registered organizations, including archived projects.
   Both counts include the current PR if merged. On the Authors view, select a repository to see

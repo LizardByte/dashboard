@@ -6,6 +6,8 @@ permalink: /pr-metrics/
 styles:
   - /assets/css/pr-metrics.css
 scripts:
+  - src: "https://cdnjs.cloudflare.com/ajax/libs/plotly.js/4.4.0/plotly.min.js"
+    integrity: "sha512-qVy7T2mAxlnAodem/am3psqqnVED5QxczyR09bxfVCzg2j/L3nrzzc1Jgg412HL9yhGbswcnnaUiRwsi+ZnY6w=="
   - /assets/js/pr-metrics.js
 ---
 
@@ -13,7 +15,11 @@ scripts:
   <a class="back" href="{{ '/' | relative_url }}"><i data-lucide="arrow-left" aria-hidden="true"></i> Dashboard</a>
   <div class="heading">
     <h1>Pull request metrics</h1>
-    <span id="snapshot"></span>
+    <div class="freshness">
+      <span id="snapshot"></span>
+      <strong id="elapsed"></strong>
+      <span id="estimate"></span>
+    </div>
   </div>
   <output id="loading">Loading pull requests…</output>
   <noscript>Enable JavaScript to explore pull requests.</noscript>
@@ -21,12 +27,17 @@ scripts:
   <div id="report" hidden>
     <details id="coverage">
       <summary>About this data</summary>
+      <p>Builds run every three hours. The next update is estimated from the last build and may be delayed.
+        The clocks refresh every minute. Reload the page to fetch a newer snapshot.</p>
       <p>All open PRs are included regardless of age. History uses submission, merge and close dates in UTC.
         Closed counts exclude merges. Stale PRs have had no activity for 30 days or more.</p>
       <p>Ready means open and out of draft. Needs review counts ready PRs with no submitted reviews.
         Reviewed includes comments and dismissed reviews. Approval follows GitHub’s decision or, when absent,
         the latest approvals and change requests from reviewers. CI shows the latest commit’s combined checks
-        when collected. A passing check or an approval alone does not guarantee mergeability.</p>
+        when collected. The fraction counts successful checks and commit statuses out of all reported,
+        including skipped and pending checks. A passing check or an approval alone does not guarantee mergeability.</p>
+      <p>Hover over a status for its meaning. Comments use GitHub’s PR comment total.
+        Closes links public issues GitHub associates with the PR, including issues in other repositories.</p>
       <p>All-time merges count the author’s merged PRs in the row’s repository and across every public
         repository in the registered organizations, including archived projects. These counts use GitHub
         account IDs and stay fixed when you change the history window. A dash means a total is unavailable.</p>
@@ -120,6 +131,8 @@ scripts:
       <div id="activity" hidden>
         <h2>Last <span id="activity-days">90</span> days</h2>
         <div id="outcomes"></div>
+        <h3 id="trend-heading">Daily pull request activity (UTC)</h3>
+        <div id="trend" role="group" aria-labelledby="trend-heading"></div>
         <h3>Time from submission for merged PRs</h3>
         <div class="table-responsive">
           <table>

@@ -319,6 +319,48 @@ def test_normalize_decisions_bots_and_checks():
     assert pr_metrics._normalize_pull('demo', _node())['check_state'] is None
 
 
+def test_comment_count_and_public_closing_issues():
+    node = _node()
+    node['totalCommentsCount'] = 12
+    node['closingIssuesReferences'] = {
+        'nodes': [
+            {'number': 1, 'repository': {'nameWithOwner': 'LizardByte/demo', 'isPrivate': False}},
+            {'number': 2, 'repository': {'nameWithOwner': 'Other/project', 'isPrivate': False}},
+            {'number': 3, 'repository': {'nameWithOwner': 'Other/private', 'isPrivate': True}},
+            None,
+        ],
+        'pageInfo': {'hasNextPage': True},
+    }
+    normalized = pr_metrics._normalize_pull('demo', node)
+    assert normalized['comment_count'] == 12
+    assert normalized['closing_issues'] == [
+        {'repository': 'LizardByte/demo', 'number': 1},
+        {'repository': 'Other/project', 'number': 2},
+    ]
+    assert normalized['more_closing_issues']
+    assert pr_metrics._normalize_pull('demo', _node())['comment_count'] is None
+
+
+def test_ci_includes_all_checks_and_statuses_without_paginating_jobs():
+    node = _node()
+    rollup = {
+        'state': 'PENDING',
+        'contexts': {
+            'totalCount': 124,
+            'checkRunCountsByState': [
+                {'state': 'SUCCESS', 'count': 115}, {'state': 'SKIPPED', 'count': 5},
+                {'state': 'IN_PROGRESS', 'count': 1},
+            ],
+            'statusContextCountsByState': [{'state': 'SUCCESS', 'count': 3}],
+        },
+    }
+    node['commits'] = {'nodes': [{'commit': {'statusCheckRollup': rollup}}]}
+    normalized = pr_metrics._normalize_pull('demo', node)
+    assert normalized['check_state'] == 'PENDING'
+    assert normalized['check_success'] == 118
+    assert normalized['check_total'] == 124
+
+
 def test_open_snapshot_supplies_main_dashboard_fields(fake_repo, tmp_path, monkeypatch):
     from src import builder, updater
     node = _node()

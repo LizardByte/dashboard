@@ -17,7 +17,7 @@ from src import helpers, catalog
 from src.logger import log
 
 GRAPHQL_URL = 'https://api.github.com/graphql'
-CACHE_VERSION = 3
+CACHE_VERSION = 4
 HISTORY_DAYS = 365
 CACHE_MAX_AGE = timedelta(hours=1)
 # Revisit recent completions to pick up checks that finished after a PR closed.
@@ -45,13 +45,29 @@ query($owner: String!, $name: String!, $states: [PullRequestState!], $cursor: St
         additions
         deletions
         changedFiles
+        totalCommentsCount
+        closingIssuesReferences(first: 100) {
+          nodes { number repository { nameWithOwner isPrivate } }
+          pageInfo { hasNextPage }
+        }
         reviewDecision
         author { login __typename ... on Node { id } }
         labels(first: 100) @include(if: $open) { nodes { name } }
         assignees(first: 100) @include(if: $open) { nodes { login } }
         milestone @include(if: $open) { title }
         commits(last: 1) {
-          nodes { commit { statusCheckRollup { state } } }
+          nodes {
+            commit {
+              statusCheckRollup {
+                state
+                contexts(first: 1) {
+                  totalCount
+                  checkRunCountsByState { state count }
+                  statusContextCountsByState { state count }
+                }
+              }
+            }
+          }
         }
         latestOpinionatedReviews(first: 100) {
           nodes { state }
@@ -194,13 +210,36 @@ def _review_decision(pull: dict) -> str | None:
     return None
 
 
-def _check_state(pull: dict) -> str | None:
-    """Distinguish an explicit absence of checks from missing commit information."""
+def _check_fields(pull: dict) -> dict:
+    """Use GitHub's aggregate counts across all check runs and commit statuses."""
     commits = (pull.get('commits') or {}).get('nodes')
     if not commits:
-        return None
+        return {'check_state': None}
     rollup = commits[0]['commit']['statusCheckRollup']
-    return rollup['state'] if rollup else 'NONE'
+    if not rollup:
+        return {'check_state': 'NONE'}
+    fields = {'check_state': rollup['state']}
+    contexts = rollup.get('contexts')
+    if contexts:
+        fields['check_total'] = contexts['totalCount']
+        fields['check_success'] = sum(
+            item['count'] for group in ('checkRunCountsByState', 'statusContextCountsByState')
+            for item in contexts[group] if item['state'] == 'SUCCESS'
+        )
+    return fields
+
+
+def _closing_issues(connection: dict | None) -> dict:
+    """Publish public issue references only, even if the collector can see private repositories."""
+    if connection is None:
+        return {}
+    return {
+        'closing_issues': [
+            {'repository': issue['repository']['nameWithOwner'], 'number': issue['number']}
+            for issue in connection['nodes'] if issue and not issue['repository']['isPrivate']
+        ],
+        'more_closing_issues': connection['pageInfo']['hasNextPage'],
+    }
 
 
 def _author_fields(author: dict) -> dict:
@@ -238,7 +277,9 @@ def _normalize_pull(repository: str, pull: dict) -> dict:
         'state': (pull.get('state') or '').lower(),
         'draft': bool(pull.get('isDraft')),
         **_author_fields(pull.get('author') or {}),
-        'check_state': _check_state(pull),
+        **_check_fields(pull),
+        **_closing_issues(pull.get('closingIssuesReferences')),
+        'comment_count': pull.get('totalCommentsCount'),
         'created_at': pull.get('createdAt'),
         'updated_at': pull.get('updatedAt'),
         'closed_at': pull.get('closedAt'),
