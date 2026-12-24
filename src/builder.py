@@ -358,7 +358,7 @@ def build():
         code_scanning_open = _get_code_scanning_open(BASE_DIR, key)
         code_scanning_history.extend({**entry, 'repo': name} for entry in _get_code_scanning_history(BASE_DIR, key))
         if pr_metrics.is_active_repo(repo):
-            pr_metric_caches[name] = pr_metrics.load_cache(BASE_DIR, key)
+            pr_metric_caches[name] = pr_metrics.report_cache(BASE_DIR, repo)
 
         repos.append(_build_repo_entry(repo, coverage, languages, prs, issues, rtd_repos, code_scanning_open))
         prs_all.extend({'repo': name, **pr} for pr in prs)
@@ -379,6 +379,10 @@ def build():
     write_json('star_history.json', star_history)
     write_json('code_scanning_history.json', code_scanning_history)
     write_json('pr_metrics.json', pr_metric_caches)
+    write_json('pr_authors.json', {
+        catalog.full_name(repo): pr_metrics.author_counts(BASE_DIR, repo)
+        for repo in raw_repos if not repo.get('private')
+    })
     write_json('azure_signing.json', azure_signing.load_data(BASE_DIR))
     now = datetime.now(timezone.utc)
     collection = catalog.read_json(os.path.join(BASE_DIR, 'github', 'catalog.json'), {})
@@ -398,9 +402,7 @@ def build():
         _build_followers_shields_badge(collection),
         base_dir=BASE_DIR,
     )
-    aliases = {catalog.cache_key(repo): catalog.full_name(repo) for repo in raw_repos
-               if pr_metrics.is_active_repo(repo) and catalog.cache_key(repo) != catalog.full_name(repo)}
-    pr_metrics.write_report_pages(TEMPLATE_DIR, pr_metric_caches, now, aliases)
+    pr_metrics.write_redirects(TEMPLATE_DIR, raw_repos)
 
     log.info('Dashboard build complete.')
 

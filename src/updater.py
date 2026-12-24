@@ -745,12 +745,19 @@ def _collect_open_pulls(repo) -> list[dict]:
     list
         Pull request summary dictionaries.
     """
+    # Reuse the open snapshot so the main table and metrics agree even as PRs change during a build.
+    cache = pr_metrics.load_cache(BASE_DIR, catalog.cache_key(repo))
+    if pr_metrics.cache_is_fresh(cache, datetime.now(timezone.utc)):
+        fields = ('number', 'title', 'author', 'labels', 'assignees', 'created_at', 'updated_at', 'draft', 'milestone')
+        return [{key: pr[key] for key in fields} for pr in cache['pull_requests'] if pr['state'] == 'open']
+
+    # Repositories outside metrics and failed GraphQL collections still use the REST summary.
     pulls_data = []
     for pr in repo.get_pulls(state='open'):
         pulls_data.append({
             'number': pr.number,
             'title': pr.title,
-            'author': pr.user.login,
+            'author': pr.user.login if pr.user else None,
             'labels': [label.name for label in pr.labels],
             'assignees': [assignee.login for assignee in pr.assignees],
             'created_at': pr.created_at.isoformat(),
@@ -776,7 +783,8 @@ def _collect_pr_metrics(repos: list, headers: dict) -> None:
                 headers,
                 helpers.s,
             ),
-            timeout=180,
+            # The initial backfill can span dozens of pages for larger repositories.
+            timeout=360,
         )
 
 
@@ -1008,6 +1016,15 @@ def update_github():
     _collect_commit_activity(active_repos, headers)
     metric_repos = [repo for repo in active_repos if pr_metrics.is_active_repo(repo.raw_data)]
     _collect_pr_metrics(metric_repos, headers)
+
+    # Lifetime contributions include public repositories that have since been archived.
+    for repo in tqdm(iterable=repos, desc='Collecting merged PR authors'):
+        _run_github_repo_step(
+            repo,
+            'merged PR authors',
+            lambda current=repo: pr_metrics.refresh_authors(current, BASE_DIR, headers, helpers.s),
+            timeout=180,
+        )
 
     for repo in tqdm(
             iterable=active_repos,

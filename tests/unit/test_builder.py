@@ -330,8 +330,8 @@ def test_build_end_to_end(monkeypatch, tmp_path):
     assert not signing['month_to_date_complete']
     assert 'resource_hash' not in signing
     assert 'finalized_dates' not in signing
-    assert 'Pull Request Metrics' in (template / 'pr-metrics' / 'index.md').read_text(encoding='utf-8')
-    assert 'PR Metrics - demo' in (template / 'pr-metrics' / 'demo.md').read_text(encoding='utf-8')
+    assert 'repo=demo' in (template / 'pr-metrics' / 'demo.html').read_text()
+    assert json.loads((data_dir / 'pr_authors.json').read_text()) == {'demo': None, 'skip-archived': None}
 
 
 def test_build_logs_error_when_repos_missing(monkeypatch, tmp_path):
