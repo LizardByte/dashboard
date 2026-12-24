@@ -196,16 +196,32 @@ def _check_state(pull: dict) -> str | None:
     return rollup['state'] if rollup else 'NONE'
 
 
+def _author_fields(author: dict) -> dict:
+    """Match REST's GitHub App logins and distinguish them from similarly named people."""
+    login = author.get('login')
+    if author.get('__typename') == 'Bot' and login and not login.endswith('[bot]'):
+        login += '[bot]'
+    return {
+        'author': login,
+        'author_id': author.get('id'),
+        'is_bot': helpers.is_bot_issue_author(author.get('login'), author.get('__typename')) if author else None,
+    }
+
+
+def _open_pull_fields(pull: dict) -> dict:
+    """Extract the additional fields used by the main dashboard's open PR table."""
+    return {
+        'labels': [label['name'] for label in (pull.get('labels') or {}).get('nodes') or []],
+        'assignees': [user['login'] for user in (pull.get('assignees') or {}).get('nodes') or []],
+        'milestone': (pull.get('milestone') or {}).get('title'),
+    }
+
+
 def _normalize_pull(repository: str, pull: dict) -> dict:
     """Convert a GraphQL pull-request node into the stable cache schema."""
     review_times = _review_timestamps(pull.get('reviews'))
     approval_times = _review_timestamps(pull.get('approvals'))
     reactions = _reaction_counts(pull.get('reactionGroups'))
-    author = pull.get('author') or {}
-    login = author.get('login')
-    # Match REST's GitHub App logins and distinguish them from similarly named people.
-    if author.get('__typename') == 'Bot' and login and not login.endswith('[bot]'):
-        login += '[bot]'
 
     normalized = {
         'repository': repository,
@@ -214,9 +230,7 @@ def _normalize_pull(repository: str, pull: dict) -> dict:
         'url': pull.get('url') or '',
         'state': (pull.get('state') or '').lower(),
         'draft': bool(pull.get('isDraft')),
-        'author': login,
-        'author_id': author.get('id'),
-        'is_bot': helpers.is_bot_issue_author(author.get('login'), author.get('__typename')) if author else None,
+        **_author_fields(pull.get('author') or {}),
         'check_state': _check_state(pull),
         'created_at': pull.get('createdAt'),
         'updated_at': pull.get('updatedAt'),
@@ -232,11 +246,7 @@ def _normalize_pull(repository: str, pull: dict) -> dict:
         'reactions': reactions,
     }
     if normalized['state'] == 'open':
-        normalized.update({
-            'labels': [label['name'] for label in (pull.get('labels') or {}).get('nodes') or []],
-            'assignees': [user['login'] for user in (pull.get('assignees') or {}).get('nodes') or []],
-            'milestone': (pull.get('milestone') or {}).get('title'),
-        })
+        normalized.update(_open_pull_fields(pull))
     return normalized
 
 
@@ -298,6 +308,14 @@ def _fetch_connection(
     return pulls
 
 
+def _cached_completions(cache: dict, cutoff: datetime) -> dict[int, dict]:
+    """Keep completed PRs in the retention window until a newer snapshot replaces them."""
+    return {
+        pull['number']: pull for pull in cache['pull_requests']
+        if pull['state'] != 'open' and (_parse_datetime(pull.get('updated_at')) or cutoff) >= cutoff
+    }
+
+
 def fetch_repository(repository, headers: dict, session, now: datetime, cache: dict | None = None) -> dict:
     """Replace the open set independently of the slower completed history refresh."""
     open_pulls = _fetch_connection(repository, headers, session, ['OPEN'])
@@ -323,9 +341,7 @@ def fetch_repository(repository, headers: dict, session, now: datetime, cache: d
 
     unique = {}
     if cache and (incremental or 'history_checkpoint' in snapshot):
-        for pull in cache['pull_requests']:
-            if pull['state'] != 'open' and (_parse_datetime(pull.get('updated_at')) or now) >= cutoff:
-                unique[pull['number']] = pull
+        unique = _cached_completions(cache, cutoff)
     # A reopened PR supersedes its old cached closure. A PR completed between
     # the two requests in this run supersedes the just-fetched open record.
     for pull in [*open_pulls, *completed]:

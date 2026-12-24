@@ -294,7 +294,8 @@ def test_normalize_decisions_bots_and_checks():
     })
     normalized = pr_metrics._normalize_pull('demo', node)
     assert normalized['review_decision'] == 'APPROVED'
-    assert normalized['is_bot'] and normalized['author_id'] == 'bot1'
+    assert normalized['is_bot']
+    assert normalized['author_id'] == 'bot1'
     assert normalized['author'] == 'renovate[bot]'
     assert normalized['check_state'] == 'FAILURE'
     node['latestOpinionatedReviews']['nodes'].append({'state': 'CHANGES_REQUESTED'})
@@ -388,7 +389,8 @@ def test_report_rebuilds_canonical_links_and_redirects(tmp_path):
     assert first['url'] == 'https://github.com/New/demo/pull/1'
     assert first['repository'] == 'New/demo'
     assert first['is_bot']
-    assert second.get('is_bot') is None and third['is_bot'] is False
+    assert second.get('is_bot') is None
+    assert third['is_bot'] is False
 
     directory = tmp_path / 'pr-metrics'
     directory.mkdir()
@@ -430,6 +432,7 @@ def test_all_time_authors_reuse_history_and_preserve_last_complete_cache(tmp_pat
     pr_metrics.refresh_authors(fake_repo, directory, {}, session)
     assert pr_metrics.author_counts(directory, repo)['counts'] == {'A': 2, 'B': 1}
     for page in [_author_page([], 2), _author_page([], 5, True, None)]:
+        session = FakeSession([page])
         with pytest.raises(RuntimeError):
-            pr_metrics.refresh_authors(fake_repo, directory, {}, FakeSession([page]))
+            pr_metrics.refresh_authors(fake_repo, directory, {}, session)
     assert pr_metrics.author_counts(directory, repo)['counts'] == {'A': 2, 'B': 1}

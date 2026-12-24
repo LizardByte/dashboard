@@ -69,6 +69,25 @@ afterEach(() => {
     delete global.fetch;
 });
 
+test('each view exposes named controls, column headers and a readable result count or heading', () => {
+    start();
+    expect(find('fieldset#totals').getAttribute('aria-label')).toBe('Open pull request counts');
+    expect(find('fieldset#views').getAttribute('aria-label')).toBe('View');
+    const region = find('#results section[aria-label="Sortable results"]');
+    expect(region.hasAttribute('tabindex')).toBe(false);
+    change('repo', 'Other/demo');
+    for (const [view, label] of [['pulls', 'Pull request'], ['authors', 'Author'], ['repos', 'Repository']]) {
+        click(`[data-view="${view}"]`);
+        const headers = region.querySelectorAll('thead th[scope="col"] button');
+        expect(headers).toHaveLength(rows()[0].cells.length);
+        expect(headers[0].textContent).toBe(label);
+        expect(find('#count').textContent).toBe('1 ' + label.toLowerCase());
+    }
+    click('[data-view="activity"]');
+    change('days', '30');
+    expect(find('#activity h2').textContent).toBe('Last 30 days');
+});
+
 test('current decisions, review activity and readiness are distinct and drill down to exact rows', () => {
     start();
     expect(rows()).toHaveLength(7);

@@ -55,7 +55,7 @@ scripts:
     </div>
 
     <p id="unavailable" hidden>Pull request data is unavailable for this selection.</p>
-    <div id="totals" aria-label="Open pull request counts" role="group">
+    <fieldset id="totals" aria-label="Open pull request counts">
       <button data-metric="open"><i data-lucide="git-pull-request"></i>Open<strong></strong></button>
       <button data-metric="ready"><i data-lucide="circle-dot"></i>Ready<strong></strong></button>
       <button data-metric="draft"><i data-lucide="git-pull-request-draft"></i>Draft<strong></strong></button>
@@ -63,14 +63,14 @@ scripts:
       <button data-metric="approved"><i data-lucide="circle-check"></i>Approved<strong></strong></button>
       <button data-metric="changes"><i data-lucide="message-square-diff"></i>Changes requested<strong></strong></button>
       <button data-metric="failed"><i data-lucide="circle-x"></i>Failed CI<strong></strong></button>
-    </div>
+    </fieldset>
 
-    <div id="views" role="group" aria-label="View">
+    <fieldset id="views" aria-label="View">
       <button data-view="pulls">Pull requests</button>
       <button data-view="authors">Authors</button>
       <button data-view="repos">Repositories</button>
       <button data-view="activity">Activity</button>
-    </div>
+    </fieldset>
 
     <div id="explore">
       <div id="filters">
@@ -114,13 +114,11 @@ scripts:
             <button class="btn" id="next" aria-label="Next page">›</button>
           </div>
         </div>
-        <div class="table-responsive" tabindex="0" role="region" aria-label="Sortable results">
-          <table><thead><tr></tr></thead><tbody></tbody></table>
-        </div>
+        <section class="table-responsive" aria-label="Sortable results"></section>
         <p id="empty" hidden>No matches. Try changing the filters or resetting the view.</p>
       </div>
       <div id="activity" hidden>
-        <h2></h2>
+        <h2>Last <span id="activity-days">90</span> days</h2>
         <div id="outcomes"></div>
         <h3>Time from submission for merged PRs</h3>
         <div class="table-responsive">

@@ -72,6 +72,16 @@ function mergeColumns(includeRepo) {
     return columns;
 }
 
+function accountType(isBot) {
+    if (isBot == null) return 'Unknown';
+    return isBot ? 'Bot' : 'Person';
+}
+
+function pullStatus(pr) {
+    if (pr.state === 'open') return pr.draft ? 'Draft' : 'Ready';
+    return pr.state === 'merged' ? 'Merged' : 'Closed';
+}
+
 function normalize(pr, repo, now, lifetime) {
     const open = pr.state === 'open';
     const created = Date.parse(pr.created_at);
@@ -82,12 +92,12 @@ function normalize(pr, repo, now, lifetime) {
     const decision = DECISIONS[pr.review_decision];
     const reactions = pr.reactions.map(r => `${REACTIONS[r.content]} ${r.count}`).join(' ');
     const author = pr.author || '(unknown)';
-    const account = pr.is_bot == null ? 'Unknown' : (pr.is_bot ? 'Bot' : 'Person');
+    const account = accountType(pr.is_bot);
     const repoPath = repo.includes('/') ? repo : 'LizardByte/' + repo;
     return {
         ...pr, ...lifetime(repo, pr.author_id), repo, author, account, open, created, updated, merged, closed, reviewed, reactions,
         url: `https://github.com/${repoPath}/pull/${pr.number}`,
-        status: open ? (pr.draft ? 'Draft' : 'Ready') : (pr.state === 'merged' ? 'Merged' : 'Closed'),
+        status: pullStatus(pr),
         age: (open ? now : merged || closed) - created,
         inactive: now - updated,
         review: decision || (reviewed ? 'Reviewed' : 'Not reviewed'),
@@ -242,12 +252,12 @@ function groupColumns(key, days, select, drill, repo) {
     const name = key === 'author'
         ? ['name', 'Author', row => authorLabel(row.name, row.account, select)]
         : ['name', 'Repository', row => action(row.name, () => select('repo', row.name), 'Filter by repository')];
-    const history = ['submitted', 'merged', 'closed'];
+    const history = new Set(['submitted', 'merged', 'closed']);
     const counts = ['open', 'ready', 'draft', ...history, 'needs', 'reviewed', 'approved', 'changes',
         'failed', 'passed', 'pending', 'stale'];
     const lifetime = key === 'author' ? mergeColumns(repo) : [];
     return [name, ...lifetime, ...counts.map(metric => {
-        const label = METRICS[metric][0] + (history.includes(metric) ? ` · ${days}d` : '');
+        const label = METRICS[metric][0] + (history.has(metric) ? ` · ${days}d` : '');
         return [metric, label, row => row[metric]
             ? action(row[metric], () => drill(metric, key, row.name), `${row.name} · ${label}`)
             : '0'];
@@ -255,7 +265,7 @@ function groupColumns(key, days, select, drill, repo) {
 }
 
 function renderActivity(root, pulls, totals, days, drill) {
-    root.querySelector('h2').textContent = `Last ${days} days`;
+    root.querySelector('#activity-days').textContent = days;
     const outcomes = root.querySelector('#outcomes');
     outcomes.replaceChildren();
     for (const key of ['submitted', 'merged', 'closed', 'unreviewed', 'unapproved']) {
@@ -282,10 +292,7 @@ function renderActivity(root, pulls, totals, days, drill) {
     root.querySelector('#lines').textContent = `Merged changes · +${sum('additions')} / −${sum('deletions')} lines`;
 }
 
-function renderTable(root, columns, rows, sort, onSort, view) {
-    const table = root.querySelector('table');
-    const header = table.tHead.rows[0];
-    const body = table.tBodies[0];
+function renderHeaders(header, columns, sort, onSort) {
     const focus = header.contains(document.activeElement);
     header.replaceChildren();
     for (const [key, label] of columns) {
@@ -300,6 +307,23 @@ function renderTable(root, columns, rows, sort, onSort, view) {
         header.append(th);
     }
     if (focus) header.querySelector('[aria-sort] button').focus();
+}
+
+function resultCount(view, start, total) {
+    const [singular, plural] = {
+        pulls: ['pull request', 'pull requests'],
+        authors: ['author', 'authors'],
+        repos: ['repository', 'repositories'],
+    }[view];
+    if (!total) return 'No ' + plural;
+    if (total === 1) return '1 ' + singular;
+    return `${start + 1}–${Math.min(start + PAGE_SIZE, total)} of ${total} ${plural}`;
+}
+
+function renderTable(root, columns, rows, sort, onSort, view) {
+    const table = root.querySelector('table');
+    renderHeaders(table.tHead.rows[0], columns, sort, onSort);
+    const body = table.tBodies[0];
     rows.sort((a, b) => compare(a[sort.key], b[sort.key], sort.direction));
     body.replaceChildren();
     table.parentElement.scrollTop = 0;
@@ -315,10 +339,7 @@ function renderTable(root, columns, rows, sort, onSort, view) {
     }
     const total = rows.length;
     const pages = Math.ceil(total / PAGE_SIZE);
-    const noun = { pulls: 'pull requests', authors: 'authors', repos: 'repositories' }[view];
-    root.querySelector('#count').textContent = total === 1 ? '1 ' + noun.slice(0, -1) : total
-        ? `${start + 1}–${Math.min(start + PAGE_SIZE, total)} of ${total} ${noun}`
-        : 'No ' + noun;
+    root.querySelector('#count').textContent = resultCount(view, start, total);
     root.querySelector('#empty').hidden = total > 0;
     table.hidden = total === 0;
     root.querySelector('#pager').hidden = pages <= 1;
@@ -367,6 +388,12 @@ function initialize(root, caches, metadata, historyData) {
     populate(get('org'), Object.keys(caches).map(organization));
     populate(get('repo'), Object.keys(caches));
     populate(get('author'), pulls.map(pr => pr.author));
+
+    // The selected view determines both the column headers and the data cells.
+    const table = document.createElement('table');
+    table.createTHead().insertRow();
+    table.createTBody();
+    get('results').querySelector('.table-responsive').append(table);
 
     const defaults = {state: 'open', days: '90'};
     const params = new URLSearchParams(location.search);
@@ -449,8 +476,8 @@ function initialize(root, caches, metadata, historyData) {
     }
 
     function onSort(key) {
-        const ascending = ['title', 'name', 'author', 'repo', 'status', 'review', 'ci'].includes(key);
-        const direction = key === sort.key ? -sort.direction : (ascending ? 1 : -1);
+        const initialDirection = ['title', 'name', 'author', 'repo', 'status', 'review', 'ci'].includes(key) ? 1 : -1;
+        const direction = key === sort.key ? -sort.direction : initialDirection;
         sort = {key, direction, page: 0};
         render();
     }
@@ -477,9 +504,10 @@ function initialize(root, caches, metadata, historyData) {
         const isPulls = view === 'pulls';
         const key = view === 'authors' ? 'author' : 'repo';
         const columns = isPulls ? pullColumns(select) : groupColumns(key, days, select, drill, get('repo').value);
+        const repoGroups = get('account').value || get('author').value ? [] : repositories;
         const rows = isPulls
             ? scope.filter(pr => matches(pr, state, review, ci) && pr.search.includes(q))
-            : groupRows(scope, key, get('account').value || get('author').value ? [] : repositories);
+            : groupRows(scope, key, repoGroups);
         sort ??= {key: isPulls ? 'updated' : 'open', direction: -1, page: 0};
         renderTable(get('results'), columns, rows, sort, onSort, view);
     }

@@ -34,6 +34,7 @@
 #metrics :is(label, input, select) { min-width: 0; }
 #metrics button:not(.btn, .jackal-clear-search) { background: none; padding: 0; border: 0; }
 #metrics :focus-visible { outline-offset: -2px; }
+#metrics fieldset { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 #metrics :is(#totals, #outcomes) {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr 1.25fr 1.1fr 1.6fr 1fr;
@@ -67,7 +68,7 @@
 #totals [data-metric="needs"] svg, #totals [data-metric="changes"] svg { color: var(--warn); }
 #totals [data-metric="failed"] svg { color: var(--bad); }
 #totals [data-metric="approved"] svg, #totals [data-metric="ready"] svg { color: var(--jackal-accent); }
-#views { display: flex; gap: 1.7rem; margin-top: 1.3rem; border-bottom: 1px solid var(--jackal-border); }
+#metrics #views { display: flex; gap: 1.7rem; margin-top: 1.3rem; border-bottom: 1px solid var(--jackal-border); }
 #metrics #views button {
   padding: .65rem 0;
   color: var(--jackal-muted);
@@ -157,7 +158,7 @@
   #metrics #totals button { justify-content: space-between; }
   #metrics #totals strong { font-size: 1.2rem; flex-basis: auto; }
   #metrics #totals [data-lucide] { display: none; }
-  #views { gap: .6rem; justify-content: space-between; }
+  #metrics #views { gap: .6rem; justify-content: space-between; }
   #metrics #views button { font-size: .8rem; }
   #metrics #filters > :first-child { grid-column: 1 / -1; }
   #metrics #filters { grid-template-columns: 1fr 1fr; }
