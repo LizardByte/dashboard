@@ -2,6 +2,7 @@
 import json
 import os
 import pathlib
+import tempfile
 import time
 from urllib3 import Retry
 
@@ -131,7 +132,7 @@ def save_image_from_url(file_path: str, file_extension: str, image_url: str, siz
         resized_img_data.save(fp=f'{file_path}_{size_x}x{size_y}.{file_extension}')
 
 
-def write_json_files(file_path: str | pathlib.Path, data: any, *, base_dir: str | pathlib.Path):
+def write_json_files(file_path: str | pathlib.Path, data: any, *, base_dir: str | pathlib.Path, atomic: bool = False):
     """
     Write data to a JSON file inside the dashboard output directory.
 
@@ -143,6 +144,8 @@ def write_json_files(file_path: str | pathlib.Path, data: any, *, base_dir: str 
         The data to write in the JSON file.
     base_dir : str or pathlib.Path
         The trusted dashboard output directory.
+    atomic : bool
+        Replace the file only after serialization completes for concurrent readers.
 
     Raises
     ------
@@ -157,6 +160,16 @@ def write_json_files(file_path: str | pathlib.Path, data: any, *, base_dir: str 
     debug_print(f'Writing json file at {file_path}')
     destination.parent.mkdir(parents=True, exist_ok=True)
 
+    if atomic:
+        with tempfile.TemporaryDirectory(dir=destination.parent) as staging:
+            staged = pathlib.Path(staging) / destination.name
+            _write_json(staged, data)
+            staged.replace(destination)
+    else:
+        _write_json(destination, data)
+
+
+def _write_json(destination: pathlib.Path, data) -> None:
     with destination.open('w') as f:
         json.dump(
             obj=data,

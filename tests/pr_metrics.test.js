@@ -143,7 +143,7 @@ test('author and repository totals follow scope, include zeroes and keep all-tim
     expect(find('[aria-sort]').textContent).toBe('Open');
     change('repo', 'Org/demo');
     cell('submitted').firstChild.click();
-    expect(value('author')).toBe('Alice');
+    expect(value('author')).toBe('id:A');
     expect(value('state')).toBe('submitted');
     expect(rows()).toHaveLength(8);
     expect(location.search).toContain('repo=Org%2Fdemo');
@@ -162,7 +162,7 @@ test('author and repository totals follow scope, include zeroes and keep all-tim
     expect(rows()).toHaveLength(1);
     expect(cell('author').textContent).toContain('Bot');
     cell('author').firstChild.click();
-    expect(value('author')).toBe('robot');
+    expect(value('author')).toBe('id:B');
     cell('title').querySelector('button').click();
     expect(value('repo')).toBe('Org/demo');
     click('[data-view="authors"]');
@@ -170,6 +170,51 @@ test('author and repository totals follow scope, include zeroes and keep all-tim
     expect(cell('orgMerges').textContent).toBe('7');
     expect(cell('repoMerges').textContent).toBe('2');
     expect(cell('median').textContent).toBe('—');
+});
+
+test('a renamed account keeps its PRs and merge totals when another account takes its old login', () => {
+    history.replaceState(null, '', '?view=authors&repo=Org%2Fdemo');
+    start({'Org/demo': cache(
+        pull(1, {author: 'Old', state: 'merged', updated_at: date(18), merged_at: date(18)}),
+        pull(2, {author: 'New', updated_at: date(17), created_at: date(16)}),
+        pull(3, {author: 'Old', author_id: 'B'}),
+    )});
+    const summary = index => ['name', 'submitted', 'open', 'merged', 'repoMerges', 'orgMerges']
+        .map(key => cell(key, index).textContent);
+    click('[title="Sort by Author"]');
+    expect(rows()).toHaveLength(2);
+    expect(summary(0)).toEqual(['New', '2', '1', '1', '25', '129']);
+    expect(summary(1)).toEqual(['Old', '1', '1', '0', '2', '7']);
+    cell('submitted').firstChild.click();
+    expect(value('author')).toBe('id:A');
+    expect(new URLSearchParams(location.search).get('author')).toBe('id:A');
+    expect(rows().map(row => row.querySelector('[data-column="number"]').textContent)).toEqual(['#1', '#2']);
+    expect(cell('author').textContent).toBe('New');
+    change('author', '');
+    click('[data-view="authors"]');
+    cell('name', 1).firstChild.click();
+    expect(value('author')).toBe('id:B');
+    cell('open').firstChild.click();
+    expect(rows()).toHaveLength(1);
+    expect(cell('number').textContent).toBe('#3');
+});
+
+test('restores an account filter across repositories and keeps login-only records separate', () => {
+    history.replaceState(null, '', '?author=id%3AA&state=all&repo=Org%2Fdemo');
+    start({
+        'Other/demo': cache(pull(1, {author: 'New'})),
+        'Org/demo': cache(
+            pull(2, {author: 'Old', state: 'merged', merged_at: date(19)}),
+            pull(3, {author: 'Old', author_id: null}),
+        ),
+    });
+    expect(rows()).toHaveLength(1);
+    expect(cell('author').textContent).toBe('New');
+    expect(cell('repoMerges').textContent).toBe('25');
+    change('author', 'login:Old');
+    expect(rows()).toHaveLength(1);
+    expect(cell('number').textContent).toBe('#3');
+    expect(cell('orgMerges').textContent).toBe('—');
 });
 
 test('history uses distinct UTC event dates, not updates or last closure of a reopened PR', () => {

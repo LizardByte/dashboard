@@ -1,6 +1,7 @@
 # standard imports
 import json
 from datetime import datetime, timedelta, timezone
+from threading import Event
 from types import SimpleNamespace
 
 # lib imports
@@ -374,6 +375,64 @@ def test_history_failure_preserves_fresh_backlog_and_retries_from_last_success(m
     complete = pr_metrics.fetch_repository(fake_repo, {}, object(), now, partial)
     assert {pr['number'] for pr in complete['pull_requests']} == {1, 2, 3}
     assert 'history_checkpoint' not in complete
+
+
+def test_history_timeout_publishes_fresh_backlog_before_worker_finishes(monkeypatch, fake_repo, tmp_path):
+    from src import updater
+    now = datetime.now(timezone.utc)
+    checkpoint = (now - timedelta(days=3)).isoformat()
+    path = tmp_path / 'github/prMetrics/demo.json'
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({
+        'cache_version': pr_metrics.CACHE_VERSION, 'history_days': pr_metrics.HISTORY_DAYS,
+        'collected_at': (now - timedelta(hours=2)).isoformat(), 'history_checkpoint': checkpoint,
+        'pull_requests': [_pull(1), _pull(2, state='merged', updated_at=checkpoint)],
+    }))
+    started, release, finished = Event(), Event(), Event()
+
+    def fetch(repo, headers, session, states, cutoff=None):
+        if states == ['OPEN']:
+            return [_pull(3, assignees=[], milestone=None, updated_at=now.isoformat())]
+        started.set()
+        assert release.wait(10)
+        return [_pull(1, state='closed')]
+
+    def refresh():
+        try:
+            return pr_metrics.refresh_repository(fake_repo, str(tmp_path), {}, object(), now)
+        finally:
+            finished.set()
+
+    monkeypatch.setattr(updater, 'BASE_DIR', str(tmp_path))
+    monkeypatch.setattr(pr_metrics, '_fetch_connection', fetch)
+    try:
+        assert updater._run_github_repo_step(fake_repo, 'PR metrics', refresh, timeout=0.1) is None
+        assert started.wait(5)
+        partial = pr_metrics.load_cache(str(tmp_path), 'demo')
+        assert [pr['number'] for pr in partial['pull_requests']] == [3, 2]
+        assert partial['history_checkpoint'] == checkpoint
+        assert [pr['number'] for pr in updater._collect_open_pulls(fake_repo)] == [3]
+    finally:
+        release.set()
+        finished.wait(5)
+
+    complete = pr_metrics.load_cache(str(tmp_path), 'demo')
+    assert 'history_checkpoint' not in complete
+    assert {pr['number'] for pr in complete['pull_requests']} == {1, 2, 3}
+
+
+def test_atomic_cache_preserves_backlog_if_final_write_fails(monkeypatch, fake_repo, tmp_path):
+    # A serialization error after writing part of the JSON must leave a readable cache.
+    responses = iter([[_pull(1)], [_pull(2, state='merged', title=object())]])
+    monkeypatch.setattr(pr_metrics, '_fetch_connection', lambda *args: next(responses))
+    directory = str(tmp_path)
+    session = object()
+    with pytest.raises(TypeError, match='JSON serializable'):
+        pr_metrics.refresh_repository(fake_repo, directory, {}, session)
+    partial = pr_metrics.load_cache(directory, 'demo')
+    assert partial['pull_requests'] == [_pull(1)]
+    assert partial['history_checkpoint'] is None
+    assert [path.name for path in (tmp_path / 'github/prMetrics').iterdir()] == ['demo.json']
 
 
 def test_report_rebuilds_canonical_links_and_redirects(tmp_path):

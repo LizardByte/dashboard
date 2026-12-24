@@ -4,6 +4,7 @@
 import json
 import os
 from collections import Counter
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
@@ -316,7 +317,14 @@ def _cached_completions(cache: dict, cutoff: datetime) -> dict[int, dict]:
     }
 
 
-def fetch_repository(repository, headers: dict, session, now: datetime, cache: dict | None = None) -> dict:
+def _sorted_pulls(pulls: dict[int, dict]) -> list[dict]:
+    return sorted(pulls.values(), key=lambda pull: pull.get('updated_at') or '', reverse=True)
+
+
+def fetch_repository(
+        repository, headers: dict, session, now: datetime, cache: dict | None = None, *,
+        save_open: Callable[[dict], None] | None = None,
+) -> dict:
     """Replace the open set independently of the slower completed history refresh."""
     open_pulls = _fetch_connection(repository, headers, session, ['OPEN'])
     cutoff = (now - timedelta(days=HISTORY_DAYS)).replace(microsecond=0)
@@ -331,23 +339,29 @@ def fetch_repository(repository, headers: dict, session, now: datetime, cache: d
         'cache_version': CACHE_VERSION,
         'history_days': HISTORY_DAYS,
     }
+    # Publish the open set before history pagination can exhaust the updater's time budget.
+    # Reopened PRs supersede cached closures, and a retry starts at the last successful refresh.
+    backlog = _cached_completions(cache, cutoff) if cache else {}
+    backlog.update((pull['number'], pull) for pull in open_pulls)
+    partial = {
+        **snapshot,
+        'history_checkpoint': _isoformat(collected_at),
+        'pull_requests': _sorted_pulls(backlog),
+    }
+    if save_open is not None:
+        save_open(partial)
+
     try:
         completed = _fetch_connection(repository, headers, session, ['CLOSED', 'MERGED'], since)
     except (RuntimeError, requests.RequestException) as error:
-        # Keep the last completed history and its original cursor for the next run.
         log.warning(f'Could not refresh completed PRs for {repository.name}: {error}')
-        snapshot['history_checkpoint'] = _isoformat(collected_at)
-        completed = []
+        return partial
 
-    unique = {}
-    if cache and (incremental or 'history_checkpoint' in snapshot):
-        unique = _cached_completions(cache, cutoff)
-    # A reopened PR supersedes its old cached closure. A PR completed between
-    # the two requests in this run supersedes the just-fetched open record.
-    for pull in [*open_pulls, *completed]:
-        unique[pull['number']] = pull
-    snapshot['pull_requests'] = sorted(unique.values(), key=lambda pull: pull.get('updated_at') or '', reverse=True)
-    return snapshot
+    # A full refresh replaces old history. PRs completed between queries supersede the open rows.
+    if not incremental:
+        backlog = {pull['number']: pull for pull in open_pulls}
+    backlog.update((pull['number'], pull) for pull in completed)
+    return {**snapshot, 'pull_requests': _sorted_pulls(backlog)}
 
 
 def refresh_repository(repository, base_dir: str, headers: dict, session, now: datetime | None = None) -> bool:
@@ -358,11 +372,11 @@ def refresh_repository(repository, base_dir: str, headers: dict, session, now: d
     if cache_is_fresh(existing, now) and 'history_checkpoint' not in existing:
         return False
 
-    helpers.write_json_files(
-        file_path=cache_path(base_dir, key),
-        base_dir=base_dir,
-        data=fetch_repository(repository, headers, session, now, existing),
-    )
+    def save(snapshot: dict) -> None:
+        helpers.write_json_files(cache_path(base_dir, key), snapshot, base_dir=base_dir, atomic=True)
+
+    snapshot = fetch_repository(repository, headers, session, now, existing, save_open=save)
+    save(snapshot)
     return True
 
 

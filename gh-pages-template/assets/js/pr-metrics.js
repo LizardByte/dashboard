@@ -82,7 +82,27 @@ function pullStatus(pr) {
     return pr.state === 'merged' ? 'Merged' : 'Closed';
 }
 
-function normalize(pr, repo, now, lifetime) {
+function authorKey(pr) {
+    return pr.author_id ? `id:${pr.author_id}` : `login:${pr.author || '(unknown)'}`;
+}
+
+function indexAuthors(repos, caches) {
+    const authors = new Map();
+    for (const repo of repos) {
+        const {collected_at, pull_requests} = caches[repo];
+        for (const pr of pull_requests) {
+            const key = authorKey(pr);
+            // Every open PR was just fetched, even if its last activity predates a rename.
+            const observed = Date.parse(pr.state === 'open' ? collected_at : pr.updated_at) || 0;
+            if (!authors.has(key) || observed > authors.get(key).observed) {
+                authors.set(key, {name: pr.author || '(unknown)', observed});
+            }
+        }
+    }
+    return authors;
+}
+
+function normalize(pr, repo, now, lifetime, authors) {
     const open = pr.state === 'open';
     const created = Date.parse(pr.created_at);
     const updated = Date.parse(pr.updated_at);
@@ -91,11 +111,13 @@ function normalize(pr, repo, now, lifetime) {
     const reviewed = pr.review_count > 0;
     const decision = DECISIONS[pr.review_decision];
     const reactions = pr.reactions.map(r => `${REACTIONS[r.content]} ${r.count}`).join(' ');
-    const author = pr.author || '(unknown)';
+    const key = authorKey(pr);
+    const author = authors.get(key).name;
     const account = accountType(pr.is_bot);
     const repoPath = repo.includes('/') ? repo : 'LizardByte/' + repo;
     return {
         ...pr, ...lifetime(repo, pr.author_id), repo, author, account, open, created, updated, merged, closed, reviewed, reactions,
+        authorKey: key,
         url: `https://github.com/${repoPath}/pull/${pr.number}`,
         status: pullStatus(pr),
         age: (open ? now : merged || closed) - created,
@@ -160,11 +182,13 @@ function groupRows(pulls, key, repositories) {
         for (const repo of repositories) groups.set(repo, []);
     }
     for (const pr of pulls) {
-        if (!groups.has(pr[key])) groups.set(pr[key], []);
-        groups.get(pr[key]).push(pr);
+        const value = key === 'author' ? pr.authorKey : pr.repo;
+        if (!groups.has(value)) groups.set(value, []);
+        groups.get(value).push(pr);
     }
-    return Array.from(groups, ([name, group]) => ({
-        name, account: group[0]?.account, repoMerges: group[0]?.repoMerges, orgMerges: group[0]?.orgMerges,
+    return Array.from(groups, ([value, group]) => ({
+        value, name: key === 'author' ? group[0].author : value,
+        account: group[0]?.account, repoMerges: group[0]?.repoMerges, orgMerges: group[0]?.orgMerges,
         ...summarize(group),
         median: percentile(elapsed(group.filter(pr => pr.states.merged), 'merged_at'), 0.5),
     }));
@@ -197,8 +221,8 @@ function link(text, href) {
     return anchor;
 }
 
-function authorLabel(name, account, select) {
-    const label = action(name, () => select('author', name), 'Filter by author');
+function authorLabel(name, key, account, select) {
+    const label = action(name, () => select('author', key), 'Filter by author');
     if (account !== 'Person') label.append(element('small', account, 'badge'));
     return label;
 }
@@ -232,7 +256,7 @@ function changeCell(pr) {
 function pullColumns(select) {
     return [
         ['title', 'Pull request', pr => titleCell(pr, select)],
-        ['author', 'Author', pr => authorLabel(pr.author, pr.account, select)],
+        ['author', 'Author', pr => authorLabel(pr.author, pr.authorKey, pr.account, select)],
         ...mergeColumns(true),
         ['status', 'State', pr => element('span', pr.status, 'badge')],
         ['review', 'Review', reviewCell],
@@ -250,8 +274,8 @@ function pullColumns(select) {
 
 function groupColumns(key, days, select, drill, repo) {
     const name = key === 'author'
-        ? ['name', 'Author', row => authorLabel(row.name, row.account, select)]
-        : ['name', 'Repository', row => action(row.name, () => select('repo', row.name), 'Filter by repository')];
+        ? ['name', 'Author', row => authorLabel(row.name, row.value, row.account, select)]
+        : ['name', 'Repository', row => action(row.name, () => select('repo', row.value), 'Filter by repository')];
     const history = new Set(['submitted', 'merged', 'closed']);
     const counts = ['open', 'ready', 'draft', ...history, 'needs', 'reviewed', 'approved', 'changes',
         'failed', 'passed', 'pending', 'stale'];
@@ -259,7 +283,7 @@ function groupColumns(key, days, select, drill, repo) {
     return [name, ...lifetime, ...counts.map(metric => {
         const label = METRICS[metric][0] + (history.has(metric) ? ` · ${days}d` : '');
         return [metric, label, row => row[metric]
-            ? action(row[metric], () => drill(metric, key, row.name), `${row.name} · ${label}`)
+            ? action(row[metric], () => drill(metric, key, row.value), `${row.name} · ${label}`)
             : '0'];
     }), ['median', 'Median merge', row => duration(row.median)]];
 }
@@ -384,10 +408,13 @@ function initialize(root, caches, metadata, historyData) {
     }
     const lifetime = lifetimeCounts(historyData, metadata, get('notices'), now, repos);
     showSnapshot(root, caches, metadata, now);
-    const pulls = repos.flatMap(repo => caches[repo].pull_requests.map(pr => normalize(pr, repo, now, lifetime)));
+    const authors = indexAuthors(repos, caches);
+    const pulls = repos.flatMap(repo => caches[repo].pull_requests.map(pr => normalize(pr, repo, now, lifetime, authors)));
     populate(get('org'), Object.keys(caches).map(organization));
     populate(get('repo'), Object.keys(caches));
-    populate(get('author'), pulls.map(pr => pr.author));
+    for (const [key, author] of [...authors].sort(([, a], [, b]) => COLLATOR.compare(a.name, b.name))) {
+        get('author').add(new Option(author.name, key));
+    }
 
     // The selected view determines both the column headers and the data cells.
     const table = document.createElement('table');
@@ -421,18 +448,18 @@ function initialize(root, caches, metadata, historyData) {
         render();
     }
 
-    function select(key, name) {
-        get(key).value = name;
+    function select(key, value) {
+        get(key).value = value;
         refreshScope();
     }
 
-    function drill(metric, key, name) {
+    function drill(metric, key, value) {
         const [, state, review = '', ci = ''] = METRICS[metric];
         get('state').value = state;
         get('review').value = review;
         get('ci').value = ci;
         get('q').value = '';
-        if (key) get(key).value = name;
+        if (key) get(key).value = value;
         view = 'pulls';
         sort = null;
         refreshScope();
@@ -464,7 +491,7 @@ function initialize(root, caches, metadata, historyData) {
         for (const selector of ['totals', 'views', 'explore']) get(selector).hidden = repositories.length === 0;
         const cutoff = now - Number(days) * DAY;
         scope = pulls.filter(pr => withinOrg(pr.repo) && (!repo || repo === pr.repo)
-            && (!author || author === pr.author) && (!account || account === pr.account))
+            && (!author || author === pr.authorKey) && (!account || account === pr.account))
             .map(pr => inPeriod(pr, cutoff)).filter(Boolean);
         totals = summarize(scope);
         for (const button of get('totals').children) {
