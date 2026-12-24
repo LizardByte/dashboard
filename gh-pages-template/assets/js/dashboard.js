@@ -16,9 +16,9 @@ async function fetchJSON(filename) {
 }
 
 function isDark() {
-    const bsTheme = document.documentElement.dataset.bsTheme;
-    if (bsTheme === 'dark') return true;
-    if (bsTheme === 'light') return false;
+    const theme = document.documentElement.dataset.theme;
+    if (theme === 'dark') return true;
+    if (theme === 'light') return false;
     return document.documentElement.classList.contains('dark-mode')
         || globalThis.matchMedia('(prefers-color-scheme: dark)').matches;
 }
@@ -39,7 +39,7 @@ const CONFIG = { responsive: true };
 function themeLayout(overrides = {}, applyFontColor = true) {
     const base = { ...LAYOUT, template: plotlyTemplate() };
     if (applyFontColor) {
-        const textColor = getComputedStyle(document.documentElement).getPropertyValue('--bs-body-color').trim();
+        const textColor = getComputedStyle(document.body).color;
         if (textColor) base.font = { color: textColor };
     }
     return { ...base, ...overrides };
@@ -306,7 +306,7 @@ function renderPRTable(prs) {
         </tr>`;
     });
     const headerCells = cols.map(c => `<th>${c}</th>`).join('');
-    const filterCells = cols.map(() => `<th class="p-1"><input type="search" class="form-control form-control-sm" placeholder="Filter\u2026"></th>`).join('');
+    const filterCells = cols.map(c => `<th class="p-1"><input type="search" aria-label="Filter ${c}" class="form-control form-control-sm" placeholder="Filter\u2026"></th>`).join('');
     container.innerHTML = `
         <table id="pr-datatable" class="table table-striped table-bordered table-sm w-100">
             <thead>

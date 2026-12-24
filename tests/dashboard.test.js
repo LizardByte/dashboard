@@ -26,9 +26,9 @@ function buildDom() {
         <div id="chart-commit-activity-weekly"></div>
         <div id="chart-commit-activity-repos"></div>
         <div id="chart-docs"></div>
-        <div id="azure-signing-nav" hidden></div>
+        <a id="azure-signing-nav" href="#azure-signing" hidden>Code Signing</a>
         <section id="azure-signing" hidden>
-          <p id="azure-signing-status"></p>
+          <p><output id="azure-signing-status"></output></p>
           <div id="azure-signing-summary"></div>
           <div id="chart-azure-signing"></div>
         </section>
@@ -84,7 +84,7 @@ describe('dashboard.js', () => {
         globalThis.matchMedia = jest.fn(() => ({ matches: false }));
         globalThis.Plotly = { newPlot: jest.fn(), purge: jest.fn() };
         globalThis.DataTable = undefined;
-        globalThis.getComputedStyle = jest.fn(() => ({ getPropertyValue: () => '#fff' }));
+        globalThis.getComputedStyle = jest.fn(() => ({ color: '#fff' }));
         globalThis.fetch = jest.fn(async () => ({ ok: true, json: async () => ({}) }));
         mod = require('../gh-pages-template/assets/js/dashboard.js');
     });
@@ -98,14 +98,14 @@ describe('dashboard.js', () => {
     });
 
     test('isDark and plotlyTemplate branches', () => {
-        document.documentElement.dataset.bsTheme = 'dark';
+        document.documentElement.dataset.theme = 'dark';
         expect(mod.isDark()).toBe(true);
         expect(mod.plotlyTemplate()).toBe('plotly_dark');
 
-        document.documentElement.dataset.bsTheme = 'light';
+        document.documentElement.dataset.theme = 'light';
         expect(mod.isDark()).toBe(false);
 
-        document.documentElement.dataset.bsTheme = '';
+        document.documentElement.dataset.theme = '';
         document.documentElement.classList.add('dark-mode');
         expect(mod.isDark()).toBe(true);
         document.documentElement.classList.remove('dark-mode');
@@ -117,7 +117,7 @@ describe('dashboard.js', () => {
         const withFont = mod.themeLayout({ margin: { t: 1 } }, true);
         expect(withFont.font.color).toBe('#fff');
 
-        globalThis.getComputedStyle = jest.fn(() => ({ getPropertyValue: () => '' }));
+        globalThis.getComputedStyle = jest.fn(() => ({ color: '' }));
         const withoutColor = mod.themeLayout({}, true);
         expect(withoutColor.font).toBeUndefined();
 
@@ -519,7 +519,7 @@ describe('dashboard.js', () => {
 
     test('organization selection scopes same-name repos, PR links and history, clearing empty charts', async () => {
         document.body.insertAdjacentHTML('beforeend', `
-            <select id="organization-filter"></select><p id="collection-status" hidden></p>`);
+            <select id="organization-filter"></select><output id="collection-status" hidden></output>`);
         const repos = ['Second', 'First'].map(owner => ({
             ...sampleRepos()[0], name: `${owner}/demo`, owner,
         }));
@@ -566,7 +566,7 @@ describe('dashboard.js', () => {
 
     test('organization controls tolerate legacy records and report partial collections', () => {
         document.body.insertAdjacentHTML('beforeend', `
-            <select id="organization-filter"></select><p id="collection-status"></p>`);
+            <select id="organization-filter"></select><output id="collection-status"></output>`);
         mod.configureOrganizations([...sampleRepos(), { owner: 'Zeta' }, { owner: 'alpha' }, { owner: 'alpha' }],
             jest.fn());
         expect(Array.from(document.querySelectorAll('#organization-filter option')).map(option => option.textContent))

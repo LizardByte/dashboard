@@ -1,0 +1,43 @@
+#collection-status:not([hidden]) { display: block; }
+.jackal-prose :is(.js-plotly-plot, .dataTables_wrapper, .dt-container) { min-width: 0; }
+.jackal-prose [id^="chart-"] { min-height: 20rem; }
+.jackal-prose .dt-container .dt-layout-row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }
+
+/* Only the table needs a scroll container. Leave the toolbar focus rings visible. */
+#table-prs:has(.dt-layout-table) { overflow: visible; }
+#table-prs .dt-layout-row:not(.dt-layout-table) { justify-content: space-between; }
+#table-prs .dt-layout-table { display: block; overflow-x: auto; padding-block-end: 1px; }
+#pr-datatable tbody tr:last-child > * { border-bottom: 1px solid var(--jackal-border); }
+#table-prs :is(.dt-layout-cell, .dt-search) { min-width: 0; max-width: 100%; }
+#table-prs :is(.dt-search, .dt-length) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+#table-prs :is(.dt-search input, .dt-length select) { width: auto; max-width: 100%; margin: 0; }
+#table-prs .dt-search > :is(input, .jackal-search-field) { flex: 1 1 11rem; min-width: 0; }
+#table-prs .dt-search .jackal-search-field input { width: 100%; padding-inline-end: 2.75rem; }
+#table-prs thead input { min-width: 4.8rem; }
+#table-prs thead .jackal-clear-search { width: 1.8rem; }
+#table-prs thead .jackal-search-field:has(> button:not([hidden])) input { padding-inline-end: 2rem; }
+#table-prs .dt-layout-start { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+
+#summary-stats { display: flex; flex-wrap: wrap; }
+#summary-stats > * { flex: 1 1 min(9rem, 45%); }
+#summary-stats > .col-12 { flex-basis: 100%; }
+
+.jackal-prose .dashboard-sections {
+  justify-content: center;
+  gap: .25rem 1.1rem;
+  margin: 1.25rem 0 2rem;
+  padding: .5rem 1rem;
+  border-radius: .65rem;
+  background: var(--jackal-surface);
+}
+.dashboard-sections a:not([hidden]) {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: .9rem;
+}
