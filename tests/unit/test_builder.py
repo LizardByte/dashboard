@@ -299,6 +299,8 @@ def test_build_end_to_end(monkeypatch, tmp_path):
     assert built_repos[0]['issues'] == 2
     assert built_repos[0]['issues_bot'] == 1
     assert built_repos[0]['issues_other'] == 1
+    assert built_repos[0]['prs'] == 1
+    assert json.loads((data_dir / 'prs.json').read_text()) == [{'repo': 'demo', 'number': 7, 'title': 'PR'}]
     assert built_repos[0]['code_scanning_open'] == 5
 
     built_history = json.loads((data_dir / 'code_scanning_history.json').read_text(encoding='utf-8'))

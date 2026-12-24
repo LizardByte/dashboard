@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 # local imports
-from src import pr_metrics
+from src import helpers, pr_metrics
 
 
 class FakeResponse:
@@ -195,9 +195,18 @@ def test_normalize_pull_handles_reviews_and_missing_optional_data():
 
 def test_fetch_connection_paginates_and_stops_at_cutoff(monkeypatch):
     repo = SimpleNamespace(name='demo', owner=SimpleNamespace(login='LizardByte'))
+    first = datetime(2026, 3, 20, tzinfo=timezone.utc)
+    second = first + timedelta(seconds=1)
+    observations = iter([first, second])
+
+    class PageClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return next(observations)
+
     pages = [
         {
-            'nodes': [_node(1, updated='2026-03-01T00:00:00Z')],
+            'nodes': [_node(5, updated='2026-03-02T00:00:00Z'), _node(1, updated='2026-03-01T00:00:00Z')],
             'pageInfo': {'hasNextPage': True, 'endCursor': 'next'},
         },
         {
@@ -216,10 +225,12 @@ def test_fetch_connection_paginates_and_stops_at_cutoff(monkeypatch):
         return pages.pop(0)
 
     monkeypatch.setattr(pr_metrics, '_graphql_connection', fake_connection)
+    monkeypatch.setattr(pr_metrics, 'datetime', PageClock)
     pulls = pr_metrics._fetch_connection(
         repo, {}, object(), ['CLOSED'], datetime(2026, 1, 1, tzinfo=timezone.utc))
 
-    assert [pull['number'] for pull in pulls] == [1, 2]
+    assert [pull['number'] for pull in pulls] == [5, 1, 2]
+    assert [pull['author_observed_at'] for pull in pulls] == [first.isoformat(), first.isoformat(), second.isoformat()]
     assert variables[0]['cursor'] is None
     assert variables[1]['cursor'] == 'next'
 
@@ -309,7 +320,7 @@ def test_normalize_decisions_bots_and_checks():
 
 
 def test_open_snapshot_supplies_main_dashboard_fields(fake_repo, tmp_path, monkeypatch):
-    from src import updater
+    from src import builder, updater
     node = _node()
     node.update({'labels': {'nodes': [{'name': 'fix'}]}, 'assignees': {'nodes': [{'login': 'alice'}]},
                  'milestone': {'title': 'v1'}})
@@ -322,10 +333,13 @@ def test_open_snapshot_supplies_main_dashboard_fields(fake_repo, tmp_path, monke
     pr_metrics.refresh_repository(fake_repo, str(tmp_path), {}, session)
     assert session.calls[0]['json']['variables']['open']
     assert not session.calls[1]['json']['variables']['open']
-    assert updater._collect_open_pulls(fake_repo) == [{
+    summaries = updater._collect_open_pulls(fake_repo)
+    assert summaries == [{
         'number': 1, 'title': 'PR 1', 'author': 'author', 'labels': ['fix'], 'assignees': ['alice'],
         'milestone': 'v1', 'created_at': node['createdAt'], 'updated_at': node['updatedAt'], 'draft': False,
     }]
+    cache = pr_metrics.report_cache(str(tmp_path), fake_repo.raw_data)
+    assert builder._get_prs(str(tmp_path), 'demo', cache) == summaries
 
 
 def test_incremental_refresh_reconciles_reopened_and_completed_pulls(monkeypatch, fake_repo):
@@ -334,7 +348,7 @@ def test_incremental_refresh_reconciles_reopened_and_completed_pulls(monkeypatch
     cache = {
         'cache_version': pr_metrics.CACHE_VERSION, 'history_days': pr_metrics.HISTORY_DAYS,
         'collected_at': last.isoformat(), 'pull_requests': [
-            _pull(1, state='closed'), _pull(2), _pull(3, state='merged'),
+            _pull(1, state='closed'), _pull(2), _pull(3, state='merged', author_observed_at=last.isoformat()),
             _pull(4, state='closed', updated_at='2024-01-01T00:00:00Z'), _pull(5),
         ],
     }
@@ -348,6 +362,7 @@ def test_incremental_refresh_reconciles_reopened_and_completed_pulls(monkeypatch
     monkeypatch.setattr(pr_metrics, '_fetch_connection', fetch)
     pulls = pr_metrics.fetch_repository(fake_repo, {}, object(), now, cache)['pull_requests']
     assert {pr['number']: pr['state'] for pr in pulls} == {1: 'open', 2: 'merged', 3: 'merged'}
+    assert next(pr for pr in pulls if pr['number'] == 3)['author_observed_at'] == last.isoformat()
 
 
 def test_history_failure_preserves_fresh_backlog_and_retries_from_last_success(monkeypatch, fake_repo):
@@ -378,7 +393,7 @@ def test_history_failure_preserves_fresh_backlog_and_retries_from_last_success(m
 
 
 def test_history_timeout_publishes_fresh_backlog_before_worker_finishes(monkeypatch, fake_repo, tmp_path):
-    from src import updater
+    from src import builder, updater
     now = datetime.now(timezone.utc)
     checkpoint = (now - timedelta(days=3)).isoformat()
     path = tmp_path / 'github/prMetrics/demo.json'
@@ -395,7 +410,7 @@ def test_history_timeout_publishes_fresh_backlog_before_worker_finishes(monkeypa
             return [_pull(3, assignees=[], milestone=None, updated_at=now.isoformat())]
         started.set()
         assert release.wait(10)
-        return [_pull(1, state='closed')]
+        return [_pull(1, state='closed'), _pull(3, state='merged', merged_at=now.isoformat())]
 
     def refresh():
         try:
@@ -411,7 +426,9 @@ def test_history_timeout_publishes_fresh_backlog_before_worker_finishes(monkeypa
         partial = pr_metrics.load_cache(str(tmp_path), 'demo')
         assert [pr['number'] for pr in partial['pull_requests']] == [3, 2]
         assert partial['history_checkpoint'] == checkpoint
-        assert [pr['number'] for pr in updater._collect_open_pulls(fake_repo)] == [3]
+        copied = updater._collect_open_pulls(fake_repo)
+        assert [pr['number'] for pr in copied] == [3]
+        helpers.write_json_files(tmp_path / 'github/pulls/demo', copied, base_dir=tmp_path)
     finally:
         release.set()
         finished.wait(5)
@@ -419,6 +436,18 @@ def test_history_timeout_publishes_fresh_backlog_before_worker_finishes(monkeypa
     complete = pr_metrics.load_cache(str(tmp_path), 'demo')
     assert 'history_checkpoint' not in complete
     assert {pr['number'] for pr in complete['pull_requests']} == {1, 2, 3}
+
+    # The earlier open summary is now obsolete. Both exports must use the same snapshot.
+    template = tmp_path / 'site'
+    monkeypatch.setattr(builder, 'BASE_DIR', str(tmp_path))
+    monkeypatch.setattr(builder, 'TEMPLATE_DIR', str(template))
+    helpers.write_json_files(tmp_path / 'github/repos', [fake_repo.raw_data], base_dir=tmp_path)
+    builder.build()
+    data = template / 'assets/data'
+    metrics = json.loads((data / 'pr_metrics.json').read_text())['demo']
+    assert {pr['number']: pr['state'] for pr in metrics['pull_requests']} == {1: 'closed', 2: 'merged', 3: 'merged'}
+    assert json.loads((data / 'prs.json').read_text()) == []
+    assert json.loads((data / 'repos.json').read_text())[0]['prs'] == 0
 
 
 def test_atomic_cache_preserves_backlog_if_final_write_fails(monkeypatch, fake_repo, tmp_path):

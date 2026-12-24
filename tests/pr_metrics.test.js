@@ -217,6 +217,22 @@ test('restores an account filter across repositories and keeps login-only record
     expect(cell('orgMerges').textContent).toBe('—');
 });
 
+test('the most recently observed login wins even when the completed PR last changed earlier', () => {
+    start({
+        'Other/demo': {...cache(pull(1, {author: 'Old', author_observed_at: date(19)})), collected_at: date(19)},
+        'Org/demo': cache(pull(2, {
+            author: 'New', state: 'merged', updated_at: date(18), merged_at: date(18), author_observed_at: date(20),
+        })),
+    });
+    expect(cell('author').textContent).toBe('New');
+    change('repo', 'Org/demo');
+    change('state', 'merged');
+    expect(cell('author').textContent).toBe('New');
+    expect(find('#author option[value="id:A"]').textContent).toBe('New');
+    click('[data-view="authors"]');
+    expect(cell('name').textContent).toBe('New');
+});
+
 test('history uses distinct UTC event dates, not updates or last closure of a reopened PR', () => {
     start();
     click('[data-view="activity"]');

@@ -92,8 +92,9 @@ function indexAuthors(repos, caches) {
         const {collected_at, pull_requests} = caches[repo];
         for (const pr of pull_requests) {
             const key = authorKey(pr);
-            // Every open PR was just fetched, even if its last activity predates a rename.
-            const observed = Date.parse(pr.state === 'open' ? collected_at : pr.updated_at) || 0;
+            // Older snapshots only recorded the collection time for the full open set.
+            const fallback = pr.state === 'open' ? collected_at : pr.updated_at;
+            const observed = Date.parse(pr.author_observed_at ?? fallback) || 0;
             if (!authors.has(key) || observed > authors.get(key).observed) {
                 authors.set(key, {name: pr.author || '(unknown)', observed});
             }

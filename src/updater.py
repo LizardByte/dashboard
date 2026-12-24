@@ -748,8 +748,7 @@ def _collect_open_pulls(repo) -> list[dict]:
     # Reuse the open snapshot so the main table and metrics agree even as PRs change during a build.
     cache = pr_metrics.load_cache(BASE_DIR, catalog.cache_key(repo))
     if pr_metrics.cache_is_fresh(cache, datetime.now(timezone.utc)):
-        fields = ('number', 'title', 'author', 'labels', 'assignees', 'created_at', 'updated_at', 'draft', 'milestone')
-        return [{key: pr[key] for key in fields} for pr in cache['pull_requests'] if pr['state'] == 'open']
+        return pr_metrics.open_pull_summaries(cache)
 
     # Repositories outside metrics and failed GraphQL collections still use the REST summary.
     pulls_data = []

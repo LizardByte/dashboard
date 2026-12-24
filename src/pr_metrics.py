@@ -154,6 +154,12 @@ def cache_is_fresh(cache: dict | None, now: datetime) -> bool:
     return collected_at is not None and timedelta(0) <= now - collected_at < CACHE_MAX_AGE
 
 
+def open_pull_summaries(cache: dict) -> list[dict]:
+    """Project the open rows in this snapshot into the main dashboard's PR format."""
+    fields = ('number', 'title', 'author', 'labels', 'assignees', 'created_at', 'updated_at', 'draft', 'milestone')
+    return [{key: pr[key] for key in fields} for pr in cache['pull_requests'] if pr['state'] == 'open']
+
+
 def _graphql_connection(session, headers: dict, variables: dict, query: str = PULL_REQUEST_QUERY) -> dict:
     """Request one pull-request connection page from GitHub GraphQL."""
     response = session.post(
@@ -290,6 +296,8 @@ def _fetch_connection(
             'open': 'OPEN' in states,
             'cursor': cursor,
         })
+        # GitHub returns the current login even on PRs whose last activity predates a rename.
+        observed_at = datetime.now(timezone.utc).isoformat()
         reached_cutoff = False
         for pull in connection.get('nodes') or []:
             updated_at = _parse_datetime(pull.get('updatedAt'))
@@ -297,7 +305,7 @@ def _fetch_connection(
                 reached_cutoff = True
                 break
             name = catalog.full_name(getattr(repository, 'raw_data', {'name': repository.name}))
-            pulls.append(_normalize_pull(name, pull))
+            pulls.append({**_normalize_pull(name, pull), 'author_observed_at': observed_at})
 
         page_info = connection.get('pageInfo') or {}
         if reached_cutoff or not page_info.get('hasNextPage'):
