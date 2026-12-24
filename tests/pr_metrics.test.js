@@ -471,6 +471,8 @@ test('daily activity uses UTC event dates and follows scope, including days with
     click('[data-view="activity"]');
     const chart = () => global.Plotly.react.mock.calls.at(-1);
     const counts = () => chart()[1].map(trace => trace.y.reduce((a, b) => a + b, 0));
+    const region = chart()[0].closest('section');
+    expect(region.getAttribute('aria-labelledby')).toBe(region.querySelector('h3').id);
     expect(counts()).toEqual([9, 2, 1]);
     expect(chart()[1][0].mode).toBe('lines');
     change('days', '7');

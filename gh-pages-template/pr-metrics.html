@@ -131,8 +131,10 @@ scripts:
       <div id="activity" hidden>
         <h2>Last <span id="activity-days">90</span> days</h2>
         <div id="outcomes"></div>
-        <h3 id="trend-heading">Daily pull request activity (UTC)</h3>
-        <div id="trend" role="group" aria-labelledby="trend-heading"></div>
+        <section aria-labelledby="trend-heading">
+          <h3 id="trend-heading">Daily pull request activity (UTC)</h3>
+          <div id="trend"></div>
+        </section>
         <h3>Time from submission for merged PRs</h3>
         <div class="table-responsive">
           <table>
