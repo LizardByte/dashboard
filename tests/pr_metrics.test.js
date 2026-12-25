@@ -61,12 +61,16 @@ function change(id, value) {
 }
 
 beforeEach(() => {
+    jest.useFakeTimers({now: Date.parse(metadata.updated_at)});
     document.body.innerHTML = template;
     history.replaceState(null, '', '/dashboard/pr-metrics/');
 });
 
 afterEach(() => {
+    jest.useRealTimers();
     delete global.fetch;
+    delete global.lucide;
+    delete global.Plotly;
 });
 
 test('each view exposes named controls, column headers and a readable result count or heading', () => {
@@ -343,6 +347,166 @@ test('unavailable organization and unrecognized author ID give honest counts', (
 test('new authors get zero when the history is complete', () => {
     start({'Org/demo': cache(pull(1, {author_id: 'new'}))});
     expect(cell('orgMerges').textContent).toBe('0');
+});
+
+test('age and update clocks tick without advancing completed durations or the build window', () => {
+    start({'Org/demo': cache(
+        pull(1, {created_at: date(20), updated_at: date(20)}),
+        pull(2, {state: 'merged', merged_at: date(19)}),
+    )});
+    change('state', 'all');
+    expect(find('#elapsed').textContent).toBe('just now');
+    expect(find('#estimate').textContent).toContain('Next update');
+    jest.advanceTimersByTime(60000);
+    expect(find('#elapsed').textContent).toBe('1 min ago');
+    expect(cell('age').textContent).toBe('1 min');
+    expect(cell('updated').textContent).toBe('1 min');
+    const hour = 3600000;
+    jest.setSystemTime(Date.parse(date(20)) + hour);
+    jest.advanceTimersByTime(60000);
+    expect(find('#elapsed').textContent).toBe('1 hour ago');
+    expect(find('#estimate').classList.contains('warning')).toBe(false);
+    jest.setSystemTime(Date.parse(date(20)) + 3 * hour);
+    jest.advanceTimersByTime(60000);
+    expect(find('#elapsed').textContent).toBe('3 hours ago');
+    expect(find('#estimate').textContent).toContain('⚠');
+    expect(find('#estimate').classList.contains('warning')).toBe(true);
+    expect(cell('age').textContent).toBe('3.0 h');
+    expect(cell('age', 1).textContent).toBe('1.0 d');
+    click('[title="Sort by Age"]');
+    jest.setSystemTime(Date.parse(date(20)) + 2 * 24 * hour);
+    jest.advanceTimersByTime(60000);
+    expect(cell('number').textContent).toBe('#1');
+    expect(cell('age').textContent).toBe('2.0 d');
+});
+
+test('the stale list updates as an open PR crosses thirty days of inactivity', () => {
+    start({'Org/demo': cache(pull(1, {updated_at: '2026-02-18T00:01:00Z'}))});
+    change('state', 'stale');
+    expect(rows()).toHaveLength(0);
+    jest.advanceTimersByTime(60000);
+    expect(rows()).toHaveLength(1);
+});
+
+test('the original sortable header follows the navbar and stops at the table bottom', () => {
+    const nav = document.createElement('header');
+    nav.className = 'site-header';
+    nav.getBoundingClientRect = () => ({bottom: 60});
+    document.body.prepend(nav);
+    start();
+    const table = find('#results table');
+    Object.defineProperty(table.tHead, 'offsetHeight', {value: 40});
+    table.getBoundingClientRect = () => ({top: -100, height: 500});
+    global.dispatchEvent(new Event('scroll'));
+    expect(table.tHead.style.transform).toBe('translateY(160px)');
+    table.getBoundingClientRect = () => ({top: -500, height: 500});
+    global.dispatchEvent(new Event('resize'));
+    expect(table.tHead.style.transform).toBe('translateY(460px)');
+});
+
+test('compact statuses retain accessible names, check counts, and sortable discussion and issue columns', () => {
+    global.lucide = {
+        icons: {GitPullRequest: {}, Clock: {}, CircleX: {}},
+        createElement: () => document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
+    };
+    start({'Org/demo': cache(
+        pull(1, {comment_count: 0, closing_issues: [], check_state: 'FAILURE', check_total: 4, check_success: 0}),
+        pull(2, {comment_count: 12, check_total: 124, check_success: 118, check_state: 'PENDING',
+            closing_issues: [{number: 8, repository: 'Org/demo'}, {number: 3, repository: 'Other/roadmap'}],
+            more_closing_issues: true}),
+        pull(3, {check_state: null, check_total: 1}),
+    )});
+    expect(cell('ci').textContent).toBe('Failed0/4');
+    expect(cell('status').querySelector('svg').getAttribute('aria-hidden')).toBe('true');
+    expect(cell('review').querySelector('.icon-label').textContent).toBe('Review required');
+    expect(cell('comment_count').textContent).toBe('0');
+    expect(cell('issueCount').textContent).toBe('0');
+    expect(cell('comment_count', 2).textContent).toBe('—');
+    expect(cell('issueCount', 2).textContent).toBe('—');
+    expect(cell('ci', 2).textContent).toBe('Unknown');
+    click('[title="Sort by Comments"]');
+    expect(cell('comment_count').textContent).toBe('12');
+    expect(cell('ci').firstChild.title).toContain('118 of 124');
+    expect(cell('ci').firstChild.href).toBe('https://github.com/Org/demo/pull/2/checks');
+    click('[title="Sort by Closes"]');
+    const links = cell('issueCount').querySelectorAll('a');
+    expect(links[0].textContent).toBe('#8');
+    expect(links[1].href).toBe('https://github.com/Other/roadmap/issues/3');
+    expect(links[2].href).toBe('https://github.com/Org/demo/pull/2');
+    expect([...cell('lines').firstChild.children].map(el => el.textContent)).toEqual(['+12', '−3']);
+});
+
+test('menus offer compatible authors, accounts, repositories and PR filters and recover on reset', () => {
+    const choices = id => [...find('#' + id).options].filter(o => !o.hidden).map(o => o.value);
+    start();
+    change('account', 'Bot');
+    expect(choices('author')).toEqual(['', 'id:B']);
+    expect(choices('org')).toEqual(['', 'Org']);
+    expect(choices('repo')).toEqual(['', 'Org/demo']);
+    expect(choices('ci')).toEqual(['', 'Pending']);
+    expect(choices('state')).not.toContain('ready');
+    expect(choices('review')).not.toContain('approved');
+    change('author', 'id:B');
+    expect(choices('account')).toEqual(['', 'Bot']);
+    change('org', 'Other');
+    expect(value('account')).toBe('');
+    expect(value('author')).toBe('');
+    expect(choices('author')).toEqual(['', 'id:A']);
+    click('#reset');
+    expect(choices('repo')).toHaveLength(3);
+    change('ci', 'Failed');
+    expect(choices('author')).toEqual(['', 'id:A']);
+    expect(choices('repo')).toEqual(['', 'Org/demo']);
+    expect(choices('review')).toContain('changes');
+    expect(choices('review')).not.toContain('approved');
+    change('q', '#10');
+    expect(choices('review')).not.toContain('changes');
+    click('[data-view="authors"]');
+    expect(choices('author')).toEqual(['', 'id:A', 'id:B']);
+});
+
+test('daily activity uses UTC event dates and follows scope, including days without activity', () => {
+    global.Plotly = {react: jest.fn()};
+    start();
+    click('[data-view="activity"]');
+    const chart = () => global.Plotly.react.mock.calls.at(-1);
+    const counts = () => chart()[1].map(trace => trace.y.reduce((a, b) => a + b, 0));
+    const region = chart()[0].closest('section');
+    expect(region.getAttribute('aria-labelledby')).toBe(region.querySelector('h3').id);
+    expect(counts()).toEqual([9, 2, 1]);
+    expect(chart()[1][0].mode).toBe('lines');
+    change('days', '7');
+    expect(chart()[1][0].mode).toBe('lines+markers');
+    expect(chart()[1][1].x.at(-1)).toBe('2026-03-20');
+    expect(chart()[1][1].y.slice(-3)).toEqual([0, 1, 1]);
+    change('account', 'Bot');
+    expect(counts()).toEqual([1, 0, 0]);
+    expect(chart()[2].yaxis.dtick).toBe(1);
+});
+
+test('the activity tooltip keeps contrasting text and background when the theme changes', async () => {
+    global.Plotly = {react: jest.fn()};
+    const styles = document.createElement('style');
+    styles.textContent = `
+        #activity { color: white; }
+        #trend { background-color: black; }
+        html[data-theme="light"] #activity { color: black; }
+        html[data-theme="light"] #trend { background-color: white; }
+    `;
+    document.body.append(styles);
+    start();
+    click('[data-view="activity"]');
+    const tooltip = () => global.Plotly.react.mock.calls.at(-1)[2].hoverlabel;
+    const black = 'rgb(0, 0, 0)';
+    const white = 'rgb(255, 255, 255)';
+    expect(tooltip()).toMatchObject({bgcolor: black, font: {color: white}});
+    document.documentElement.dataset.theme = 'light';
+    await Promise.resolve();
+    expect(tooltip()).toMatchObject({bgcolor: white, font: {color: black}});
+    click('[data-view="pulls"]');
+    delete document.documentElement.dataset.theme;
+    await Promise.resolve();
+    expect(global.Plotly.react).toHaveBeenCalledTimes(2);
 });
 
 test('without any snapshots the page never shows an empty backlog as a real zero', () => {

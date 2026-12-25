@@ -1,12 +1,20 @@
 'use strict';
 
 const DAY = 86400000;
+const MINUTE = 60000;
+const UPDATE_INTERVAL = 3 * 60 * MINUTE; // update-pages.yml runs every three hours.
 const PAGE_SIZE = 25;
 const COLLATOR = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 const CHECKS = {
     SUCCESS: 'Passed', FAILURE: 'Failed', ERROR: 'Failed', PENDING: 'Pending', EXPECTED: 'Pending', NONE: 'No checks',
 };
 const DECISIONS = { APPROVED: 'Approved', CHANGES_REQUESTED: 'Changes requested' };
+const ICONS = {
+    Ready: 'GitPullRequest', Draft: 'GitPullRequestDraft', Merged: 'GitMerge', Closed: 'GitPullRequestClosed',
+    Approved: 'CircleCheck', 'Changes requested': 'MessageSquareDiff', Reviewed: 'MessageSquareText',
+    'Not reviewed': 'MessageSquareDashed', 'Review required': 'Clock',
+    Passed: 'CircleCheck', Failed: 'CircleX', Pending: 'Clock', 'No checks': 'CircleMinus', Unknown: 'CircleQuestionMark',
+};
 const REACTIONS = { THUMBS_UP: '👍', THUMBS_DOWN: '👎', LAUGH: '😄', HOORAY: '🎉', CONFUSED: '😕', HEART: '❤️', ROCKET: '🚀', EYES: '👀' };
 
 // The same predicates drive the summary, group totals and the drill-downs.
@@ -39,8 +47,28 @@ function timestamp(value) {
 
 function duration(ms) {
     if (!Number.isFinite(ms) || ms < 0) return '—';
-    if (ms < DAY / 24) return Math.round(ms / 60000) + ' min';
+    if (ms < DAY / 24) return Math.round(ms / MINUTE) + ' min';
     return ms < DAY ? (ms / DAY * 24).toFixed(1) + ' h' : (ms / DAY).toFixed(1) + ' d';
+}
+
+function relativeTime(ms) {
+    const minutes = ms / MINUTE;
+    if (minutes < 1) return 'just now';
+    if (minutes < 60) return Math.floor(minutes) + ' min ago';
+    const hours = Math.floor(minutes / 60);
+    return hours + (hours === 1 ? ' hour ago' : ' hours ago');
+}
+
+function updateClocks(root, built, now) {
+    const next = built + UPDATE_INTERVAL;
+    const estimate = root.querySelector('#estimate');
+    const local = new Date(next).toLocaleString(undefined, {weekday: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short'});
+    root.querySelector('#elapsed').textContent = relativeTime(Math.max(0, now - built));
+    estimate.classList.toggle('warning', now > next);
+    estimate.textContent = now > next ? '⚠ Update overdue · expected ' + local : 'Next update ≈ ' + local;
+    for (const clock of root.querySelectorAll('time[data-since]')) {
+        clock.textContent = duration(now - Number(clock.dataset.since));
+    }
 }
 
 function lifetimeCounts(history, metadata, notices, now, repos) {
@@ -103,7 +131,7 @@ function indexAuthors(repos, caches) {
     return authors;
 }
 
-function normalize(pr, repo, now, lifetime, authors) {
+function normalize(pr, repo, lifetime, authors) {
     const open = pr.state === 'open';
     const created = Date.parse(pr.created_at);
     const updated = Date.parse(pr.updated_at);
@@ -121,8 +149,7 @@ function normalize(pr, repo, now, lifetime, authors) {
         authorKey: key,
         url: `https://github.com/${repoPath}/pull/${pr.number}`,
         status: pullStatus(pr),
-        age: (open ? now : merged || closed) - created,
-        inactive: now - updated,
+        issueCount: pr.closing_issues?.length,
         review: decision || (reviewed ? 'Reviewed' : 'Not reviewed'),
         ci: CHECKS[pr.check_state] || 'Unknown',
         reactionCount: pr.reactions.reduce((sum, r) => sum + r.count, 0),
@@ -138,10 +165,10 @@ function inPeriod(pr, cutoff) {
     if (!(pr.open || submitted || merged || closed)) return null;
     return {
         ...pr,
+        age: (pr.merged || pr.closed) - pr.created,
         states: {
             all: true, open: pr.open, submitted, merged, closed,
             ready: pr.status === 'Ready', draft: pr.status === 'Draft',
-            stale: pr.open && pr.inactive >= 30 * DAY,
             unapproved: merged && !pr.first_approval_at,
         },
         reviews: {
@@ -151,6 +178,19 @@ function inPeriod(pr, cutoff) {
             awaiting: pr.review === 'Reviewed',
         },
     };
+}
+
+function updateAges(pulls, now) {
+    let changed = false;
+    for (const pr of pulls) {
+        pr.inactive = now - pr.updated;
+        if (!pr.open) continue;
+        pr.age = now - pr.created;
+        const stale = pr.inactive >= 30 * DAY;
+        if (pr.states.stale !== stale) changed = true;
+        pr.states.stale = stale;
+    }
+    return changed;
 }
 
 function matches(pr, state, review, ci) {
@@ -236,15 +276,56 @@ function titleCell(pr, select) {
     return box;
 }
 
-function reviewCell(pr) {
-    const box = element('div', pr.review);
-    if (pr.review_decision === 'REVIEW_REQUIRED') box.append(element('small', 'Review required'));
+function statusIcon(status) {
+    const box = element('span', '', 'status-icon');
+    box.title = status;
+    const icon = globalThis.lucide?.icons[ICONS[status]];
+    if (icon) {
+        const svg = globalThis.lucide.createElement(icon);
+        svg.setAttribute('aria-hidden', 'true');
+        box.append(svg);
+    }
+    box.append(element('span', status, icon ? 'icon-label' : ''));
     return box;
 }
 
-function dateCell(value, date) {
-    const span = element('span', duration(value));
-    if (Number.isFinite(date)) span.title = timestamp(date);
+function reviewCell(pr) {
+    const box = element('div', '', 'review-icons');
+    box.append(statusIcon(pr.review));
+    if (pr.review_decision === 'REVIEW_REQUIRED') box.append(statusIcon('Review required'));
+    return box;
+}
+
+function checkCell(pr) {
+    const anchor = link('', pr.url + '/checks');
+    anchor.append(statusIcon(pr.ci));
+    if (pr.check_total > 0 && pr.check_success != null) {
+        anchor.append(`${pr.check_success}/${pr.check_total}`);
+        anchor.title = `${pr.ci} · ${pr.check_success} of ${pr.check_total} checks succeeded`;
+    }
+    return anchor;
+}
+
+function issueCell(pr) {
+    if (!pr.closing_issues) return '—';
+    const box = element('div', '', 'issue-links');
+    const repo = pr.url.split('/pull/')[0];
+    for (const issue of pr.closing_issues) {
+        const path = 'https://github.com/' + issue.repository;
+        const label = (path === repo ? '' : issue.repository) + '#' + issue.number;
+        box.append(link(label, path + '/issues/' + issue.number));
+    }
+    if (pr.more_closing_issues) box.append(link('More…', pr.url));
+    return box.childElementCount ? box : '0';
+}
+
+function dateCell(value, date, live) {
+    const span = element('time', duration(value));
+    if (Number.isFinite(date)) {
+        span.title = timestamp(date);
+        span.dateTime = new Date(date).toISOString();
+        if (live) span.dataset.since = date;
+    }
     return span;
 }
 
@@ -259,12 +340,14 @@ function pullColumns(select) {
         ['title', 'Pull request', pr => titleCell(pr, select)],
         ['author', 'Author', pr => authorLabel(pr.author, pr.authorKey, pr.account, select)],
         ...mergeColumns(true),
-        ['status', 'State', pr => element('span', pr.status, 'badge')],
+        ['status', 'State', pr => statusIcon(pr.status)],
         ['review', 'Review', reviewCell],
-        ['ci', 'CI', pr => link(pr.ci, pr.url + '/checks')],
-        ['age', 'Age', pr => dateCell(pr.age, pr.created)],
-        ['updated', 'Updated', pr => dateCell(pr.inactive, pr.updated)],
+        ['ci', 'CI', checkCell],
+        ['age', 'Age', pr => dateCell(pr.age, pr.created, pr.open)],
+        ['updated', 'Updated', pr => dateCell(pr.inactive, pr.updated, true)],
         ['lines', 'Changes', changeCell],
+        ['comment_count', 'Comments', pr => pr.comment_count ?? '—'],
+        ['issueCount', 'Closes', issueCell],
         ['changed_files', 'Files'],
         ['review_count', 'Reviews'],
         ['reactionCount', 'Reactions', pr => pr.reactions || '—'],
@@ -289,7 +372,53 @@ function groupColumns(key, days, select, drill, repo) {
     }), ['median', 'Median merge', row => duration(row.median)]];
 }
 
-function renderActivity(root, pulls, totals, days, drill) {
+function renderTrend(root, pulls, days, built) {
+    const chart = root.querySelector('#trend');
+    if (!globalThis.Plotly) {
+        chart.textContent = 'The activity chart could not load.';
+        return;
+    }
+    // The rolling window can include partial UTC days at both ends.
+    const start = Math.floor(built / DAY) - days;
+    const dates = Array.from({length: Number(days) + 1}, (_, i) => new Date((start + i) * DAY).toISOString().slice(0, 10));
+    // Resolve Jackal's light-dark() tokens before passing colors to Plotly.
+    const swatch = element('span', '');
+    root.append(swatch);
+    const resolveColor = token => {
+        swatch.style.color = `var(${token})`;
+        return getComputedStyle(swatch).color;
+    };
+    const traces = [
+        ['submitted', 'created', '--info', 'circle'],
+        ['merged', 'merged', '--jackal-accent', 'diamond'],
+        ['closed', 'closed', '--bad', 'square'],
+    ].map(([key, field, color, symbol]) => {
+        const counts = dates.map(() => 0);
+        for (const pr of pulls) {
+            if (pr.states[key]) counts[Math.floor(pr[field] / DAY) - start]++;
+        }
+        return {
+            x: dates, y: counts, name: METRICS[key][0], type: 'scatter',
+            mode: days <= 30 ? 'lines+markers' : 'lines', marker: {symbol},
+            line: {color: resolveColor(color), width: 2.5},
+            hovertemplate: METRICS[key][0] + ' · %{y}<extra></extra>',
+        };
+    });
+    const gridcolor = resolveColor('--jackal-border');
+    swatch.remove();
+    const maxCount = Math.max(...traces.flatMap(trace => trace.y));
+    const font = {color: getComputedStyle(root).color};
+    globalThis.Plotly.react(chart, traces, {
+        margin: {l: 40, r: 24, t: 65, b: 55},
+        paper_bgcolor: 'transparent', plot_bgcolor: 'transparent', font,
+        hoverlabel: {bgcolor: getComputedStyle(chart).backgroundColor, bordercolor: gridcolor, font},
+        legend: {orientation: 'h', y: 1.24}, hovermode: 'x unified',
+        xaxis: {type: 'date', showgrid: false, fixedrange: true, tickformat: '%b %d', hoverformat: '%b %d, %Y'},
+        yaxis: {range: [0, Math.max(1, Math.ceil(maxCount * 1.1))], gridcolor, fixedrange: true, dtick: maxCount < 6 ? 1 : undefined},
+    }, {responsive: true, displayModeBar: false});
+}
+
+function renderActivity(root, pulls, totals, days, drill, built) {
     root.querySelector('#activity-days').textContent = days;
     const outcomes = root.querySelector('#outcomes');
     outcomes.replaceChildren();
@@ -303,6 +432,7 @@ function renderActivity(root, pulls, totals, days, drill) {
     const rateBox = element('div', 'Merge rate');
     rateBox.append(element('strong', rate));
     outcomes.append(rateBox);
+    renderTrend(root, pulls, days, built);
     const merged = pulls.filter(pr => pr.states.merged);
     const body = root.querySelector('tbody');
     body.replaceChildren();
@@ -345,13 +475,22 @@ function resultCount(view, start, total) {
     return `${start + 1}–${Math.min(start + PAGE_SIZE, total)} of ${total} ${plural}`;
 }
 
+function pinHeader(table) {
+    // Horizontal overflow makes the wrapper the CSS sticky container. Keep the real
+    // header in the table so horizontal scrolling, column widths and sorting stay aligned.
+    const nav = document.querySelector('.site-header');
+    const edge = Math.max(0, nav?.getBoundingClientRect().bottom ?? 0);
+    const bounds = table.getBoundingClientRect();
+    const offset = Math.min(edge - bounds.top, bounds.height - table.tHead.offsetHeight);
+    table.tHead.style.transform = `translateY(${Math.max(0, offset)}px)`;
+}
+
 function renderTable(root, columns, rows, sort, onSort, view) {
     const table = root.querySelector('table');
     renderHeaders(table.tHead.rows[0], columns, sort, onSort);
     const body = table.tBodies[0];
     rows.sort((a, b) => compare(a[sort.key], b[sort.key], sort.direction));
     body.replaceChildren();
-    table.parentElement.scrollTop = 0;
     const start = sort.page * PAGE_SIZE;
     for (const data of rows.slice(start, start + PAGE_SIZE)) {
         const row = body.insertRow();
@@ -371,6 +510,7 @@ function renderTable(root, columns, rows, sort, onSort, view) {
     root.querySelector('#page').textContent = `${sort.page + 1} / ${pages}`;
     root.querySelector('#prev').disabled = sort.page === 0;
     root.querySelector('#next').disabled = sort.page + 1 >= pages;
+    pinHeader(table);
 }
 
 function showSnapshot(root, caches, metadata, now) {
@@ -399,6 +539,65 @@ function populate(select, values) {
     for (const value of [...new Set(values)].sort(COLLATOR.compare)) select.add(new Option(value, value));
 }
 
+function limitChoices(select, values) {
+    const allowed = new Set(values);
+    for (const option of select.options) {
+        // Keep the current selection and the way back to an unfiltered view.
+        const hidden = Boolean(option.value && !option.selected && !allowed.has(option.value));
+        if (option.hidden !== hidden) {
+            option.hidden = hidden;
+            option.disabled = hidden;
+        }
+    }
+}
+
+function filterScope(get, pulls) {
+    const org = get('org').value;
+    const repo = get('repo');
+    const account = get('account');
+    const author = get('author');
+    if (org && organization(repo.value) !== org) repo.value = '';
+    const byRepo = pulls.filter(pr => (!org || organization(pr.repo) === org) && (!repo.value || repo.value === pr.repo));
+    const byAccount = pr => !account.value || account.value === pr.account;
+    const byAuthor = pr => !author.value || author.value === pr.authorKey;
+    if (!byRepo.some(byAccount)) account.value = '';
+    if (!byRepo.some(pr => byAccount(pr) && byAuthor(pr))) author.value = '';
+    return byRepo.filter(pr => byAccount(pr) && byAuthor(pr));
+}
+
+function scopeChoices(get, pulls, names, filtered) {
+    const org = get('org').value;
+    const repo = get('repo').value;
+    const account = get('account').value;
+    const author = get('author').value;
+    const withinOrg = name => !org || organization(name) === org;
+    const byRepo = pulls.filter(pr => withinOrg(pr.repo) && (!repo || repo === pr.repo));
+    limitChoices(get('account'), byRepo.filter(pr => !author || author === pr.authorKey).map(pr => pr.account));
+    limitChoices(get('author'), byRepo.filter(pr => !account || account === pr.account).map(pr => pr.authorKey));
+    // Keep empty and unavailable repositories reachable from the default view.
+    const choices = author || account || filtered
+        ? pulls.filter(pr => (!author || author === pr.authorKey) && (!account || account === pr.account)).map(pr => pr.repo)
+        : names;
+    limitChoices(get('org'), choices.map(organization));
+    limitChoices(get('repo'), choices.filter(withinOrg));
+}
+
+function filteredPulls(get, scope) {
+    const state = get('state').value;
+    const review = get('review').value;
+    const ci = get('ci').value;
+    const q = get('q').value.trim().toLowerCase();
+    const hits = scope.filter(pr => pr.search.includes(q));
+    // Evaluate each menu against the other filters so the current choice can be changed.
+    for (const id of ['state', 'review']) {
+        const choices = Array.from(get(id).options, option => option.value);
+        limitChoices(get(id), choices.filter(value => hits.some(pr => id === 'state'
+            ? matches(pr, value, review, ci) : matches(pr, state, value, ci))));
+    }
+    limitChoices(get('ci'), hits.filter(pr => matches(pr, state, review)).map(pr => pr.ci));
+    return hits.filter(pr => matches(pr, state, review, ci));
+}
+
 function initialize(root, caches, metadata, historyData) {
     const get = id => root.querySelector('#' + id);
     const now = Math.floor(Date.parse(metadata.updated_at) / 1000) * 1000;
@@ -410,7 +609,7 @@ function initialize(root, caches, metadata, historyData) {
     const lifetime = lifetimeCounts(historyData, metadata, get('notices'), now, repos);
     showSnapshot(root, caches, metadata, now);
     const authors = indexAuthors(repos, caches);
-    const pulls = repos.flatMap(repo => caches[repo].pull_requests.map(pr => normalize(pr, repo, now, lifetime, authors)));
+    const pulls = repos.flatMap(repo => caches[repo].pull_requests.map(pr => normalize(pr, repo, lifetime, authors)));
     populate(get('org'), Object.keys(caches).map(organization));
     populate(get('repo'), Object.keys(caches));
     for (const [key, author] of [...authors].sort(([, a], [, b]) => COLLATOR.compare(a.name, b.name))) {
@@ -434,6 +633,7 @@ function initialize(root, caches, metadata, historyData) {
     let view = tabs.find(tab => tab.dataset.view === params.get('view'))?.dataset.view || 'pulls';
     let sort;
     let scope;
+    let period;
     let totals;
     let repositories;
 
@@ -484,16 +684,14 @@ function initialize(root, caches, metadata, historyData) {
     function refreshScope() {
         const org = get('org').value;
         const withinOrg = repo => !org || organization(repo) === org;
-        for (const option of get('repo').options) option.hidden = Boolean(option.value && !withinOrg(option.value));
-        if (!withinOrg(get('repo').value)) get('repo').value = '';
-        const { repo, author, account, days } = Object.fromEntries(controls.map(input => [input.id, input.value]));
+        const cutoff = now - Number(get('days').value) * DAY;
+        period = pulls.map(pr => inPeriod(pr, cutoff)).filter(Boolean);
+        updateAges(period, Date.now());
+        scope = filterScope(get, period);
+        const repo = get('repo').value;
         repositories = repos.filter(name => withinOrg(name) && (!repo || name === repo));
         get('unavailable').hidden = repositories.length > 0;
         for (const selector of ['totals', 'views', 'explore']) get(selector).hidden = repositories.length === 0;
-        const cutoff = now - Number(days) * DAY;
-        scope = pulls.filter(pr => withinOrg(pr.repo) && (!repo || repo === pr.repo)
-            && (!author || author === pr.authorKey) && (!account || account === pr.account))
-            .map(pr => inPeriod(pr, cutoff)).filter(Boolean);
         totals = summarize(scope);
         for (const button of get('totals').children) {
             button.querySelector('strong').textContent = totals[button.dataset.metric];
@@ -517,6 +715,9 @@ function initialize(root, caches, metadata, historyData) {
         const ci = get('ci').value;
         const q = get('q').value.trim().toLowerCase();
         const days = get('days').value;
+        const isPulls = view === 'pulls';
+        const options = isPulls ? period.filter(pr => matches(pr, state, review, ci) && pr.search.includes(q)) : period;
+        scopeChoices(get, options, Object.keys(caches), isPulls && (q || review || ci || state !== 'open'));
         for (const tab of tabs) tab.setAttribute('aria-pressed', tab.dataset.view === view);
         for (const button of get('totals').children) {
             const [, s, r = '', c = ''] = METRICS[button.dataset.metric];
@@ -526,15 +727,14 @@ function initialize(root, caches, metadata, historyData) {
         get('activity').hidden = view !== 'activity';
         get('results').hidden = view === 'activity';
         if (view === 'activity') {
-            renderActivity(get('activity'), scope, totals, days, drill);
+            renderActivity(get('activity'), scope, totals, days, drill, now);
             return;
         }
-        const isPulls = view === 'pulls';
         const key = view === 'authors' ? 'author' : 'repo';
         const columns = isPulls ? pullColumns(select) : groupColumns(key, days, select, drill, get('repo').value);
         const repoGroups = get('account').value || get('author').value ? [] : repositories;
         const rows = isPulls
-            ? scope.filter(pr => matches(pr, state, review, ci) && pr.search.includes(q))
+            ? filteredPulls(get, scope)
             : groupRows(scope, key, repoGroups);
         sort ??= {key: isPulls ? 'updated' : 'open', direction: -1, page: 0};
         renderTable(get('results'), columns, rows, sort, onSort, view);
@@ -562,10 +762,25 @@ function initialize(root, caches, metadata, historyData) {
     });
     get('prev').addEventListener('click', () => { sort.page--; render(); });
     get('next').addEventListener('click', () => { sort.page++; render(); });
-    refreshScope();
-    syncSearch();
     get('loading').hidden = true;
     get('report').hidden = false;
+    refreshScope();
+    syncSearch();
+    updateClocks(root, now, Date.now());
+    globalThis.setInterval(() => {
+        const current = Date.now();
+        updateClocks(root, now, current);
+        // Most ticks only change the visible clocks. Keep pagination and focus intact.
+        const changed = updateAges(period, current);
+        if (changed || sort?.key === 'age') render();
+    }, MINUTE);
+    globalThis.addEventListener('scroll', () => pinHeader(table), {passive: true});
+    globalThis.addEventListener('resize', () => pinHeader(table));
+    // Plotly copies the resolved theme colors when it draws the chart.
+    const themeObserver = new MutationObserver(() => {
+        if (view === 'activity' && root.isConnected) renderTrend(get('activity'), scope, get('days').value, now);
+    });
+    themeObserver.observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
 }
 
 async function loadReport() {
