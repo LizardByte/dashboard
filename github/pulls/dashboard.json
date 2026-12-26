@@ -1,1 +1,1 @@
-[]
+[{"number": 409, "title": "chore(deps): update dependency python-dotenv to v1.2.5", "author": "renovate[bot]", "labels": ["dependencies", "python"], "assignees": [], "created_at": "2026-12-26T08:39:49Z", "updated_at": "2026-12-26T09:16:27Z", "draft": false, "milestone": null}]
