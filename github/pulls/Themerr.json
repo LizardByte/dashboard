@@ -1,1 +1,1 @@
-[]
+[{"number": 797, "title": "chore(deps): update dependency fastapi to v0.169.1", "author": "renovate[bot]", "labels": ["dependencies", "python"], "assignees": [], "created_at": "2026-12-28T06:38:01Z", "updated_at": "2026-12-28T06:43:39Z", "draft": false, "milestone": null}, {"number": 796, "title": "chore(deps): update dependency @fontsource/open-sans to v6.0.1", "author": "renovate[bot]", "labels": ["dependencies", "js"], "assignees": [], "created_at": "2026-12-28T06:37:28Z", "updated_at": "2026-12-28T06:42:52Z", "draft": false, "milestone": null}]
