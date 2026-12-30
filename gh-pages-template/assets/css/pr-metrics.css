@@ -16,9 +16,8 @@
 #metrics h1 { font-size: clamp(2rem, 4.5vw, 3.35rem); margin: 0; }
 #metrics h2 { font-size: 1.45rem; margin: 1.25rem 0; }
 #metrics h3 { margin: 1.75rem 0 .75rem; font-size: 1.1rem; }
-#metrics .freshness, #coverage, #metrics .results-bar { font-size: .85rem; color: var(--jackal-muted); }
-#metrics .freshness { display: grid; gap: .15rem; text-align: end; font-size: .79rem; }
-#metrics #elapsed { color: var(--jackal-ink); font-size: .92rem; }
+#coverage, #metrics .results-bar { font-size: .85rem; color: var(--jackal-muted); }
+#metrics .refresh-status { text-align: end; }
 #coverage summary { width: fit-content; font-weight: 650; }
 #coverage p { max-width: 90ch; margin-block: .7rem; }
 #metrics .warning { color: var(--warn); }
@@ -170,7 +169,7 @@
 }
 @media (max-width: 760px) {
   #metrics { margin-top: 1.15rem; }
-  #metrics .freshness { text-align: start; }
+  #metrics .refresh-status { text-align: start; }
   #metrics .scope, #metrics #filters, #metrics #outcomes { grid-template-columns: repeat(2, 1fr); gap: .45rem; }
   #metrics #totals { grid-template-columns: repeat(2, 1fr); }
   #metrics #outcomes { gap: 0; }

@@ -3,7 +3,9 @@
 # standard imports
 import json
 import os
+import re
 from datetime import datetime, timezone
+from pathlib import Path
 
 # local imports
 from src import BASE_DIR, TEMPLATE_DIR
@@ -13,6 +15,8 @@ from src import azure_signing
 from src import catalog
 from src.logger import log
 
+UPDATE_WORKFLOW = Path(__file__).resolve().parents[1] / '.github' / 'workflows' / 'update-pages.yml'
+
 COVERAGE_BADGE_COLOR_THRESHOLDS = (
     (90, 'brightgreen'),
     (70, 'green'),
@@ -20,6 +24,20 @@ COVERAGE_BADGE_COLOR_THRESHOLDS = (
     (30, 'yellow'),
     (10, 'orange'),
 )
+
+
+def _scheduled_run_minutes_utc() -> list[int]:
+    """Expand the Update workflow's fixed-minute, stepped-hour UTC cron into daily slots."""
+    schedule = re.search(
+        r"(?m)^  schedule:\n    - cron: ['\"]([0-5]?\d) \*/([1-9]\d?) \* \* \*['\"]"
+        r"[ \t]*(?:#[^\n]*)?\n(?=  \S|\S|\Z)",
+        UPDATE_WORKFLOW.read_text(encoding='utf-8'),
+    )
+    if schedule is None:
+        log.warning('Unsupported Update workflow schedule; omitting scheduled run times.')
+        return []
+    minute, hour_step = map(int, schedule.groups())
+    return [60 * hour + minute for hour in range(0, 24, hour_step)]
 
 
 def _safe_name(name: str) -> str:
@@ -392,6 +410,7 @@ def build():
     collection = catalog.read_json(os.path.join(BASE_DIR, 'github', 'catalog.json'), {})
     write_json('metadata.json', {
         'updated_at': now.isoformat(),
+        'scheduled_run_minutes_utc': _scheduled_run_minutes_utc(),
         'repo_count': len(repos),
         'organization_status': collection.get('organizations', []),
         'registry_fresh': collection.get('registry_fresh', True),

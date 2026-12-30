@@ -60,6 +60,9 @@ Repositories without Codecov uploads are skipped until Codecov reports them acti
 with no coverage uploads is not treated as a collection failure.
 Registry outages use the last successful organization list; a first run without a valid registry fails.
 `metadata.json` reports registry freshness and per-organization collection status.
+Both dashboard pages show when the snapshot was built, its age, and the next scheduled
+Update workflow start in your local time zone. The schedule comes from the workflow's UTC cron.
+A new snapshot becomes available after GitHub Actions publishes it. Reload the page to fetch it.
 The existing `GITHUB_TOKEN` and `CODECOV_TOKEN` collector credentials need access to the desired
 organizations; the workflow supplies these from `GH_BOT_TOKEN` (or `GITHUB_TOKEN`) and
 `CODECOV_API_TOKEN`, respectively. Read the Docs projects are matched by full GitHub identity,
@@ -74,10 +77,8 @@ PRs, then use the PR title or CI status to open GitHub. Column headings sort the
 before pagination. The menus narrow as you select filters. In the pull request view they also
 take the search text, state, review and CI filters into account.
 
-The page shows the elapsed time since the last build and estimates the next refresh in your
-local time zone using the three-hour schedule. A yellow warning indicates a late refresh.
 Open PR ages and time since last activity update every minute. Completed PR ages stop at
-merge or closure. Reload the page to pick up the latest GitHub snapshot.
+merge or closure.
 
 - The backlog includes every open PR in active public repositories outside the `package-manager`
   topic. Ready means open and out of draft. Needs review counts ready PRs with no submitted reviews,

@@ -309,6 +309,7 @@ def test_build_end_to_end(monkeypatch, tmp_path):
     metadata = json.loads((data_dir / 'metadata.json').read_text(encoding='utf-8'))
     assert metadata['repo_count'] == 1
     assert metadata['updated_at'] == fixed_now.isoformat()
+    assert metadata['scheduled_run_minutes_utc'] == list(range(0, 1440, 180))
 
     codecov_badge = json.loads((base / 'shields/codecov/demo.json').read_text(encoding='utf-8'))
     assert codecov_badge == {'schemaVersion': 1, 'label': 'codecov', 'message': '0%', 'color': 'red'}
@@ -334,6 +335,17 @@ def test_build_end_to_end(monkeypatch, tmp_path):
     assert 'finalized_dates' not in signing
     assert 'repo=demo' in (template / 'pr-metrics' / 'demo.html').read_text()
     assert json.loads((data_dir / 'pr_authors.json').read_text()) == {'demo': None, 'skip-archived': None}
+
+
+def test_schedule_uses_workflow_minute_and_hour_step(monkeypatch, tmp_path):
+    workflow = tmp_path / 'update-pages.yml'
+    monkeypatch.setattr(builder, 'UPDATE_WORKFLOW', workflow)
+    workflow.write_text("on:\n  schedule:\n    - cron: '17 */5 * * *'\n  workflow_dispatch:\n", encoding='utf-8')
+    assert builder._scheduled_run_minutes_utc() == [17, 317, 617, 917, 1217]
+
+    workflow.write_text("on:\n  schedule:\n    - cron: '17 */5 * * *'\n      timezone: America/New_York\n",
+                        encoding='utf-8')
+    assert builder._scheduled_run_minutes_utc() == []
 
 
 def test_build_logs_error_when_repos_missing(monkeypatch, tmp_path):

@@ -8,6 +8,7 @@ styles:
 scripts:
   - src: "https://cdnjs.cloudflare.com/ajax/libs/plotly.js/4.4.0/plotly.min.js"
     integrity: "sha512-qVy7T2mAxlnAodem/am3psqqnVED5QxczyR09bxfVCzg2j/L3nrzzc1Jgg412HL9yhGbswcnnaUiRwsi+ZnY6w=="
+  - /assets/js/refresh-status.js
   - /assets/js/pr-metrics.js
 ---
 
@@ -15,10 +16,10 @@ scripts:
   <a class="back" href="{{ '/' | relative_url }}"><i data-lucide="arrow-left" aria-hidden="true"></i> Dashboard</a>
   <div class="heading">
     <h1>Pull request metrics</h1>
-    <div class="freshness">
-      <span id="snapshot"></span>
+    <div id="refresh-status" class="refresh-status" hidden>
+      <time id="snapshot"></time>
       <strong id="elapsed"></strong>
-      <span id="estimate"></span>
+      <time id="estimate" hidden></time>
     </div>
   </div>
   <output id="loading">Loading pull requests…</output>
@@ -27,7 +28,8 @@ scripts:
   <div id="report" hidden>
     <details id="coverage">
       <summary>About this data</summary>
-      <p>Builds run every three hours. The next update is estimated from the last build and may be delayed.
+      <p>The dashboard shows the next scheduled workflow start in your local time zone.
+        A new snapshot is available after the workflow finishes and publishes.
         The clocks refresh every minute. Reload the page to fetch a newer snapshot.</p>
       <p>All open PRs are included regardless of age. History uses submission, merge and close dates in UTC.
         Closed counts exclude merges. Stale PRs have had no activity for 30 days or more.</p>

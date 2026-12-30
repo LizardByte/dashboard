@@ -25,7 +25,8 @@
 
 #summary-stats { display: flex; flex-wrap: wrap; }
 #summary-stats > * { flex: 1 1 min(9rem, 45%); }
-#summary-stats > .col-12 { flex-basis: 100%; }
+.refresh-status:not([hidden]) { display: grid; gap: .15rem; color: var(--jackal-muted); font-size: .79rem; }
+.refresh-status #elapsed { color: var(--jackal-ink); font-size: .92rem; }
 
 .jackal-prose .dashboard-sections {
   justify-content: center;
