@@ -105,11 +105,10 @@ function clearRepositoryCharts() {
 }
 
 // Summary
-function renderSummary(active, prs, metadata) {
+function renderSummary(active) {
     const el = document.getElementById('summary-stats');
     if (!el) return;
     el.classList.add('justify-content-center');
-    const updated = new Date(metadata.updated_at).toUTCString();
     const stat = (val, label) =>
         `<div class="col-6 col-sm-4 col-lg-2 mb-3 text-center">
             <h3 class="fw-bold">${val}</h3>
@@ -120,10 +119,7 @@ function renderSummary(active, prs, metadata) {
         stat(active.filter(r => r.fork).length, 'Forked') +
         stat(active.reduce((s, r) => s + r.issues, 0), 'Open Issues') +
         stat(active.reduce((s, r) => s + r.prs, 0), 'Open PRs') +
-        stat(active.reduce((s, r) => s + (r.code_scanning_open || 0), 0), 'Open Code Scanning Alerts') +
-        `<div class="col-12 text-center mt-1">
-            <small class="text-muted">Last updated: ${updated}</small>
-         </div>`;
+        stat(active.reduce((s, r) => s + (r.code_scanning_open || 0), 0), 'Open Code Scanning Alerts');
 }
 
 // Bar charts
@@ -814,7 +810,7 @@ async function loadDashboard() {
             if (loadingEl) loadingEl.style.display = 'none';
             if (contentEl) contentEl.style.display = '';
 
-            renderSummary(active, activePRs, metadata);
+            renderSummary(active);
             renderBarChart('chart-stars', active.map(r => ({ name: r.name, value: r.stars })));
             renderStarHistory(scopedHistory(starHistory));
             renderBarChart('chart-forks', active.map(r => ({ name: r.name, value: r.forks })));
@@ -833,6 +829,7 @@ async function loadDashboard() {
         };
         configureOrganizations(repos, render);
         renderCollectionStatus(metadata);
+        globalThis.showRefreshStatus(metadata);
         render();
 
     } catch (err) {

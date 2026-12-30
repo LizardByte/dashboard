@@ -1,9 +1,12 @@
+const fs = require('node:fs');
+const path = require('node:path');
 const {
     describe,
     test,
     expect,
     beforeEach,
 } = require('@jest/globals');
+require('../gh-pages-template/assets/js/refresh-status.js');
 
 function buildDom() {
     document.body.innerHTML = `
@@ -132,12 +135,12 @@ describe('dashboard.js', () => {
 
     test('renderSummary handles missing and populated container', () => {
         document.getElementById('summary-stats').remove();
-        mod.renderSummary([], [], { updated_at: new Date().toISOString() });
+        mod.renderSummary([]);
 
         const el = document.createElement('div');
         el.id = 'summary-stats';
         document.body.appendChild(el);
-        mod.renderSummary(sampleRepos(), [], { updated_at: '2026-03-20T00:00:00Z' });
+        mod.renderSummary(sampleRepos());
         expect(el.innerHTML).toContain('Active Repositories');
         expect(el.classList.contains('justify-content-center')).toBe(true);
     });
@@ -515,6 +518,37 @@ describe('dashboard.js', () => {
 
         document.getElementById('loading-msg').remove();
         await mod.loadDashboard();
+    });
+
+    test('the main dashboard shows its build age and the next scheduled run across UTC midnight', async () => {
+        const template = fs.readFileSync(path.join(__dirname, '../gh-pages-template/index.html'), 'utf8').split('---')[2];
+        document.body.innerHTML = template;
+        const metadata = {
+            updated_at: '2026-12-30T22:58:00Z', scheduled_run_minutes_utc: [0, 180, 360, 540, 720, 900, 1080, 1260],
+        };
+        globalThis.fetch.mockImplementation(async url => ({
+            ok: true, json: async () => url.endsWith('metadata.json') ? metadata : [],
+        }));
+
+        jest.useFakeTimers({now: Date.parse('2026-12-30T23:59:00Z')});
+        try {
+            const status = document.getElementById('refresh-status');
+            globalThis.showRefreshStatus({});
+            expect(status.hidden).toBe(true);
+            await mod.loadDashboard();
+            expect(status.hidden).toBe(false);
+            expect(document.getElementById('snapshot').textContent).toBe('Built 2026-12-30 22:58 UTC');
+            expect(document.getElementById('elapsed').textContent).toBe('1 hour ago');
+            const next = document.getElementById('estimate');
+            expect(next.dateTime).toBe('2026-12-31T00:00:00.000Z');
+            expect(next.textContent).toBe('Next scheduled run · ' + new Date(next.dateTime).toLocaleString(undefined, {
+                weekday: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+            }));
+            jest.advanceTimersByTime(60000);
+            expect(next.dateTime).toBe('2026-12-31T03:00:00.000Z');
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     test('organization selection scopes same-name repos, PR links and history, clearing empty charts', async () => {

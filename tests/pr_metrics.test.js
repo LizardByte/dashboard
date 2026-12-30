@@ -1,11 +1,13 @@
 const fs = require('node:fs');
 const path = require('node:path');
+require('../gh-pages-template/assets/js/refresh-status.js');
 const { initialize, loadReport, compare, duration } = require('../gh-pages-template/assets/js/pr-metrics.js');
 
 const template = fs.readFileSync(path.join(__dirname, '../gh-pages-template/pr-metrics.html'), 'utf8').split('---')[2];
 const date = day => `2026-03-${String(day).padStart(2, '0')}T00:00:00Z`;
 const metadata = {
     updated_at: date(20), registry_fresh: true, organization_status: [{name: 'Org', status: 'ok'}],
+    scheduled_run_minutes_utc: [0, 180, 360, 540, 720, 900, 1080, 1260],
 };
 const cache = (...pulls) => ({collected_at: date(20), pull_requests: pulls});
 const merges = counts => ({collected_at: date(20), counts});
@@ -356,7 +358,8 @@ test('age and update clocks tick without advancing completed durations or the bu
     )});
     change('state', 'all');
     expect(find('#elapsed').textContent).toBe('just now');
-    expect(find('#estimate').textContent).toContain('Next update');
+    expect(find('#estimate').textContent).toContain('Next scheduled run');
+    expect(find('#estimate').dateTime).toBe('2026-03-20T03:00:00.000Z');
     jest.advanceTimersByTime(60000);
     expect(find('#elapsed').textContent).toBe('1 min ago');
     expect(cell('age').textContent).toBe('1 min');
@@ -365,12 +368,10 @@ test('age and update clocks tick without advancing completed durations or the bu
     jest.setSystemTime(Date.parse(date(20)) + hour);
     jest.advanceTimersByTime(60000);
     expect(find('#elapsed').textContent).toBe('1 hour ago');
-    expect(find('#estimate').classList.contains('warning')).toBe(false);
     jest.setSystemTime(Date.parse(date(20)) + 3 * hour);
     jest.advanceTimersByTime(60000);
     expect(find('#elapsed').textContent).toBe('3 hours ago');
-    expect(find('#estimate').textContent).toContain('⚠');
-    expect(find('#estimate').classList.contains('warning')).toBe(true);
+    expect(find('#estimate').dateTime).toBe('2026-03-20T06:00:00.000Z');
     expect(cell('age').textContent).toBe('3.0 h');
     expect(cell('age', 1).textContent).toBe('1.0 d');
     click('[title="Sort by Age"]');
@@ -510,9 +511,12 @@ test('the activity tooltip keeps contrasting text and background when the theme 
 });
 
 test('without any snapshots the page never shows an empty backlog as a real zero', () => {
-    start({'Org/demo': null});
+    start({'Org/demo': null}, {...metadata, scheduled_run_minutes_utc: undefined});
     expect(find('#loading').textContent).toContain('No pull request snapshots');
     expect(find('#report').hidden).toBe(true);
+    expect(find('#refresh-status').hidden).toBe(false);
+    expect(find('#snapshot').dateTime).toBe('2026-03-20T00:00:00.000Z');
+    expect(find('#estimate').hidden).toBe(true);
 });
 
 test('loads the dashboard JSON from the configured base path and handles failed requests', async () => {

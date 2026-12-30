@@ -45,6 +45,7 @@ scripts:
     integrity: "sha512-/ICos1xr6gGjsbC2d7Z6D0hmKAnNbkCv5Pp803Q75xgHowbEcgI4CVOHMHUux/ZorCuod6dzuJOjfNoCKV0tRw=="
   - src: https://cdn.datatables.net/buttons/3.2.6/js/dataTables.buttons.min.js
   - src: https://cdn.datatables.net/buttons/3.2.6/js/buttons.html5.min.js
+  - /assets/js/refresh-status.js
   - /assets/js/dashboard.js
 ---
 
@@ -73,6 +74,11 @@ globalThis.DASHBOARD_CONFIG = {
 
   <!-- Summary stats -->
   <div class="row mb-4" id="summary-stats"></div>
+  <div id="refresh-status" class="refresh-status text-center mb-4" hidden>
+    <time id="snapshot"></time>
+    <strong id="elapsed"></strong>
+    <time id="estimate" hidden></time>
+  </div>
 
   <nav class="dashboard-sections d-flex flex-wrap" aria-label="Dashboard sections">
     {% for link in page.section_links %}

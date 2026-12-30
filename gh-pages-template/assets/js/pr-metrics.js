@@ -2,7 +2,6 @@
 
 const DAY = 86400000;
 const MINUTE = 60000;
-const UPDATE_INTERVAL = 3 * 60 * MINUTE; // update-pages.yml runs every three hours.
 const PAGE_SIZE = 25;
 const COLLATOR = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 const CHECKS = {
@@ -51,21 +50,7 @@ function duration(ms) {
     return ms < DAY ? (ms / DAY * 24).toFixed(1) + ' h' : (ms / DAY).toFixed(1) + ' d';
 }
 
-function relativeTime(ms) {
-    const minutes = ms / MINUTE;
-    if (minutes < 1) return 'just now';
-    if (minutes < 60) return Math.floor(minutes) + ' min ago';
-    const hours = Math.floor(minutes / 60);
-    return hours + (hours === 1 ? ' hour ago' : ' hours ago');
-}
-
-function updateClocks(root, built, now) {
-    const next = built + UPDATE_INTERVAL;
-    const estimate = root.querySelector('#estimate');
-    const local = new Date(next).toLocaleString(undefined, {weekday: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short'});
-    root.querySelector('#elapsed').textContent = relativeTime(Math.max(0, now - built));
-    estimate.classList.toggle('warning', now > next);
-    estimate.textContent = now > next ? '⚠ Update overdue · expected ' + local : 'Next update ≈ ' + local;
+function updatePRClocks(root, now) {
     for (const clock of root.querySelectorAll('time[data-since]')) {
         clock.textContent = duration(now - Number(clock.dataset.since));
     }
@@ -513,7 +498,7 @@ function renderTable(root, columns, rows, sort, onSort, view) {
     pinHeader(table);
 }
 
-function showSnapshot(root, caches, metadata, now) {
+function showCollectionNotices(root, caches, metadata, now) {
     const notices = root.querySelector('#notices');
     const warn = text => notices.append(element('li', text));
     if (!metadata.registry_fresh) warn('Using the last known organization list.');
@@ -527,7 +512,6 @@ function showSnapshot(root, caches, metadata, now) {
         else if (!Number.isFinite(collected)) warn(`${repo} · collection time unknown`);
         else if (now - collected > 6 * 3600000) warn(`${repo} · last collected ${timestamp(collected)}`);
     }
-    root.querySelector('#snapshot').textContent = 'Built ' + timestamp(now);
     if (notices.childElementCount) {
         const summary = root.querySelector('summary');
         summary.className = 'warning';
@@ -601,13 +585,14 @@ function filteredPulls(get, scope) {
 function initialize(root, caches, metadata, historyData) {
     const get = id => root.querySelector('#' + id);
     const now = Math.floor(Date.parse(metadata.updated_at) / 1000) * 1000;
+    globalThis.showRefreshStatus(metadata);
     const repos = Object.keys(caches).filter(repo => caches[repo]);
     if (!repos.length) {
         get('loading').textContent = 'No pull request snapshots are available.';
         return;
     }
     const lifetime = lifetimeCounts(historyData, metadata, get('notices'), now, repos);
-    showSnapshot(root, caches, metadata, now);
+    showCollectionNotices(root, caches, metadata, now);
     const authors = indexAuthors(repos, caches);
     const pulls = repos.flatMap(repo => caches[repo].pull_requests.map(pr => normalize(pr, repo, lifetime, authors)));
     populate(get('org'), Object.keys(caches).map(organization));
@@ -766,10 +751,10 @@ function initialize(root, caches, metadata, historyData) {
     get('report').hidden = false;
     refreshScope();
     syncSearch();
-    updateClocks(root, now, Date.now());
+    updatePRClocks(root, Date.now());
     globalThis.setInterval(() => {
         const current = Date.now();
-        updateClocks(root, now, current);
+        updatePRClocks(root, current);
         // Most ticks only change the visible clocks. Keep pagination and focus intact.
         const changed = updateAges(period, current);
         if (changed || sort?.key === 'age') render();
