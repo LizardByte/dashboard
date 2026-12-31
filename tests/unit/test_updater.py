@@ -123,18 +123,16 @@ def test_update_aur(monkeypatch):
     assert written[0][0].endswith(('aur\\a', 'aur/a'))
 
 
-def test_process_coverage_response(monkeypatch):
+def test_process_coverage_response():
     good = FakeResponse({'results': [1], 'next': 'x'}, 200)
-    assert updater.process_coverage_response(good, 'r') == ([1], True)
+    assert updater.process_coverage_response(good) == ([1], True)
 
     empty = FakeResponse({'results': []}, 200)
-    assert updater.process_coverage_response(empty, 'r') == ([], False)
+    assert updater.process_coverage_response(empty) == ([], False)
 
-    bad = FakeResponse(raises=RuntimeError('x'))
-    warnings = []
-    monkeypatch.setattr(updater.log, 'warning', lambda msg: warnings.append(msg))
-    assert updater.process_coverage_response(bad, 'r') == ([], False)
-    assert warnings
+    bad = FakeResponse({'detail': 'unavailable'}, 503)
+    with pytest.raises(requests.exceptions.HTTPError, match='HTTP 503'):
+        updater.process_coverage_response(bad)
 
 
 def test_fetch_coverage_trend_for_repo(monkeypatch):

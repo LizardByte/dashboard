@@ -414,6 +414,13 @@ def build():
         'repo_count': len(repos),
         'organization_status': collection.get('organizations', []),
         'registry_fresh': collection.get('registry_fresh', True),
+        'collection_log_url': os.getenv('DASHBOARD_COLLECTION_LOG_URL'),
+        'pr_collection': {
+            name: None if cache is None else {
+                key: cache[key] for key in ('collected_at', 'history_checkpoint') if key in cache
+            }
+            for name, cache in pr_metric_caches.items()
+        },
     })
     helpers.write_json_files(
         os.path.join(BASE_DIR, 'shields', 'github', 'stars'),

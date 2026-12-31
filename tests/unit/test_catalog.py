@@ -265,20 +265,26 @@ def test_coverage_transfer_keeps_old_points_and_updates_overlaps(tmp_path):
 def test_codecov_each_org_uses_its_owner_and_stable_key_and_retains_failed_data(monkeypatch, tmp_path):
     records = [dict(repository(1, 'New/demo').raw_data, dashboard_key='legacy-demo'),
                dict(repository(2, 'Other/demo').raw_data, dashboard_key='Other/demo'),
-               dict(repository(3, 'New/archived', archived=True).raw_data, dashboard_key='old-archived')]
+               dict(repository(3, 'New/archived', archived=True).raw_data, dashboard_key='old-archived'),
+               dict(repository(4, 'New/trend', archived=False).raw_data, dashboard_key='New/trend')]
     write(tmp_path / 'github/repos.json', records)
     write(tmp_path / 'github/catalog.json', {'organizations': [{'name': 'New'}, {'name': 'Other'}, {'name': 'Failed'}]})
     write(tmp_path / 'codecov/Other/demo.json', {'totals': {'coverage': 71}})
     write(tmp_path / 'codecov/legacy-demo_coverage_trend.json', [{'timestamp': '2024-01-01', 'avg': 70}])
     calls = []
 
-    def get(url, headers):
+    def get(url, headers, params=None):
         calls.append(url)
         status = 200
         if '/Failed/' in url:
             data, status = {}, 403
         elif url.endswith('/repos?page_size=500'):
-            data = {'next': None, 'results': [{'name': 'demo'}, {'name': 'private'}, {'name': 'archived'}]}
+            data = {'next': None, 'results': [{'name': name} for name in ('trend', 'demo', 'private', 'archived')]}
+        elif url.endswith('/trend/coverage/'):
+            data, status = {}, 503
+        elif url.endswith('/demo/coverage/'):
+            assert params['page'] == 1
+            data = {'results': [{'timestamp': '2026-01-01', 'avg': 92}]}
         elif '/Other/' in url:
             data, status = {}, 404
         else:
@@ -288,15 +294,14 @@ def test_codecov_each_org_uses_its_owner_and_stable_key_and_retains_failed_data(
     monkeypatch.setattr(updater, 'BASE_DIR', str(tmp_path))
     monkeypatch.setenv('CODECOV_TOKEN', 'test-only')
     monkeypatch.setattr(updater.helpers.s, 'get', get)
-    monkeypatch.setattr(updater, 'fetch_coverage_trend_for_repo',
-                        lambda *args: [{'timestamp': '2026-01-01', 'avg': 92}])
     updater.update_codecov()
     assert json.loads((tmp_path / 'codecov/legacy-demo.json').read_text())['totals']['coverage'] == 92
     assert json.loads((tmp_path / 'codecov/Other/demo.json').read_text())['totals']['coverage'] == 71
     assert json.loads((tmp_path / 'codecov/legacy-demo_coverage_trend.json').read_text()) == [
         {'timestamp': '2024-01-01', 'avg': 70}, {'timestamp': '2026-01-01', 'avg': 92}]
     state = json.loads((tmp_path / 'github/catalog.json').read_text())
-    assert [org['codecov_status'] for org in state['organizations']] == ['ok', 'stale', 'stale']
+    assert [org['codecov_status'] for org in state['organizations']] == ['partial', 'partial', 'stale']
+    assert [org['codecov_failed_repos'] for org in state['organizations']] == [['New/trend'], ['Other/demo'], []]
     assert not any(url.endswith('/private') or url.endswith('/archived') for url in calls)
 
 

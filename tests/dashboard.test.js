@@ -7,6 +7,7 @@ const {
     beforeEach,
 } = require('@jest/globals');
 require('../gh-pages-template/assets/js/refresh-status.js');
+require('../gh-pages-template/assets/js/collection-status.js');
 
 function buildDom() {
     document.body.innerHTML = `
@@ -553,7 +554,8 @@ describe('dashboard.js', () => {
 
     test('organization selection scopes same-name repos, PR links and history, clearing empty charts', async () => {
         document.body.insertAdjacentHTML('beforeend', `
-            <select id="organization-filter"></select><output id="collection-status" hidden></output>`);
+            <select id="organization-filter"></select>
+            <details id="collection-status" hidden><summary></summary><ul></ul><a></a></details>`);
         const repos = ['Second', 'First'].map(owner => ({
             ...sampleRepos()[0], name: `${owner}/demo`, owner,
         }));
@@ -600,7 +602,8 @@ describe('dashboard.js', () => {
 
     test('organization controls tolerate legacy records and report partial collections', () => {
         document.body.insertAdjacentHTML('beforeend', `
-            <select id="organization-filter"></select><output id="collection-status"></output>`);
+            <select id="organization-filter"></select>
+            <details id="collection-status"><summary></summary><ul></ul><a></a></details>`);
         mod.configureOrganizations([...sampleRepos(), { owner: 'Zeta' }, { owner: 'alpha' }, { owner: 'alpha' }],
             jest.fn());
         expect(Array.from(document.querySelectorAll('#organization-filter option')).map(option => option.textContent))
@@ -608,14 +611,32 @@ describe('dashboard.js', () => {
         const status = document.getElementById('collection-status');
         mod.renderCollectionStatus({});
         expect(status.hidden).toBe(true);
-        mod.renderCollectionStatus({ registry_fresh: false, organization_status: [
-            { name: 'First', status: 'stale' }, { name: 'Second', status: 'ok', codecov_status: 'stale' },
-            { name: 'Third', status: 'ok', codecov_status: 'ok' },
-        ] });
+        const logs = 'https://github.com/LizardByte/dashboard/actions/runs/123/job/456';
+        mod.renderCollectionStatus({
+            registry_fresh: false, updated_at: '2026-12-31T12:00:00Z', collection_log_url: logs,
+            organization_status: [
+                { name: 'First', status: 'stale' },
+                { name: 'Second', status: 'ok', codecov_status: 'stale' },
+                { name: 'Third', status: 'ok', codecov_status: 'ok' },
+                { name: 'Fourth', status: 'ok', codecov_status: 'partial', codecov_failed_repos: ['Fourth/demo'] },
+            ],
+            pr_collection: {
+                'Third/partial': { collected_at: '2026-12-31T11:00:00Z', history_checkpoint: null },
+                'Third/healthy': { collected_at: '2026-12-31T11:00:00Z' },
+            },
+        });
         expect(status.hidden).toBe(false);
-        expect(status.textContent).toContain('organization list could not be refreshed');
-        expect(status.textContent).toContain('First, Second');
-        expect(status.textContent).not.toContain('Third');
+        expect([...status.querySelectorAll('li')].map(item => item.textContent)).toEqual([
+            'The organization list could not be refreshed.',
+            'First · GitHub repository inventory stale',
+            'Second · Codecov organization data could not be refreshed',
+            'Fourth/demo · Codecov data could not be fully refreshed',
+            'Third/partial · completed PR history is incomplete',
+        ]);
+        expect(status.querySelector('a').href).toBe(logs);
+        mod.renderCollectionStatus({});
+        expect(status.hidden).toBe(true);
+        expect(status.querySelector('a').hasAttribute('href')).toBe(false);
     });
 
     test('DOMContentLoaded listener runs loadDashboard', async () => {

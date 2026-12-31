@@ -16,12 +16,11 @@
 #metrics h1 { font-size: clamp(2rem, 4.5vw, 3.35rem); margin: 0; }
 #metrics h2 { font-size: 1.45rem; margin: 1.25rem 0; }
 #metrics h3 { margin: 1.75rem 0 .75rem; font-size: 1.1rem; }
-#coverage, #metrics .results-bar { font-size: .85rem; color: var(--jackal-muted); }
+#coverage, #collection-status, #metrics .results-bar { font-size: .85rem; color: var(--jackal-muted); }
 #metrics .refresh-status { text-align: end; }
 #coverage summary { width: fit-content; font-weight: 650; }
 #coverage p { max-width: 90ch; margin-block: .7rem; }
-#metrics .warning { color: var(--warn); }
-#notices { padding-left: 1rem; max-height: 10rem; overflow-y: auto; }
+#metrics #collection-status { margin-bottom: .45rem; }
 #metrics .scope, #filters {
   display: grid;
   grid-template-columns: 1.2fr 1.65fr 1.25fr .86fr .8fr auto;
@@ -33,6 +32,23 @@
 #metrics .scope select { margin-top: .3rem; }
 #metrics :is(input, select, .btn) { height: 2.65rem; font-size: .88rem; font-weight: 550; }
 #metrics :is(label, input, select) { min-width: 0; }
+#metrics .org-avatar:not([hidden]) { display: inline-block; border-radius: .2rem; vertical-align: middle; }
+@supports (appearance: base-select) and selector(::picker(select)) {
+  #metrics #org, #metrics #org::picker(select) { appearance: base-select; }
+  #metrics #org { display: flex; align-items: center; }
+  #metrics #org::picker(select) {
+    color: var(--jackal-ink);
+    background: var(--jackal-surface);
+    border: 1px solid var(--jackal-border);
+    border-radius: .45rem;
+  }
+  #metrics #org selectedcontent { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #metrics #org selectedcontent .org-avatar { margin-inline-end: .4rem; }
+  #metrics #org option { align-items: center; gap: .4rem; padding: .45rem .65rem; }
+  #metrics #org option:not([hidden]) { display: flex; }
+  #metrics #org option::checkmark { order: 1; margin-inline-start: auto; }
+  #metrics #org option:is(:hover, :focus) { background: var(--jackal-muted-surface); }
+}
 #metrics button:not(.btn, .jackal-clear-search) { background: none; padding: 0; border: 0; }
 #metrics :focus-visible { outline-offset: -2px; }
 #metrics fieldset { min-inline-size: 0; margin: 0; padding: 0; border: 0; }

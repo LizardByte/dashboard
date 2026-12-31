@@ -46,22 +46,16 @@ def update_aur(aur_repos: list):
         helpers.write_json_files(file_path=file_path, data=data, base_dir=BASE_DIR)
 
 
-def process_coverage_response(coverage_response, repo_name: str) -> tuple[list, bool]:
+def process_coverage_response(coverage_response) -> tuple[list, bool]:
     """
     Process a coverage API response and determine if there's more data.
     """
-    try:
-        coverage_json = coverage_response.json()
-
-        if coverage_response.status_code == 200 and 'results' in coverage_json:
-            results = coverage_json['results']
-            if results:
-                has_more = coverage_json.get('next') is not None
-                return results, has_more
-    except Exception as e:
-        log.warning(f'Error fetching coverage trend for {repo_name}: {e}')
-
-    return [], False
+    if coverage_response.status_code != 200:
+        raise requests.exceptions.HTTPError(
+            f'Codecov coverage trend request failed (HTTP {coverage_response.status_code})')
+    coverage_json = coverage_response.json()
+    results = coverage_json['results']
+    return results, bool(results) and coverage_json.get('next') is not None
 
 
 def fetch_coverage_trend_for_repo(base_url: str, repo_name: str, headers: dict) -> list:
@@ -81,7 +75,7 @@ def fetch_coverage_trend_for_repo(base_url: str, repo_name: str, headers: dict) 
         }
 
         coverage_response = helpers.s.get(url=coverage_url, headers=headers, params=params)
-        results, has_more = process_coverage_response(coverage_response, repo_name)
+        results, has_more = process_coverage_response(coverage_response)
 
         if results:
             coverage_trend_data.extend(results)
@@ -132,7 +126,7 @@ def _archived_codecov_repositories(owner: str, keys: dict | None) -> set:
 
 
 def _update_codecov_org(owner: str, keys: dict | None = None):
-    """Refresh one organization, retaining legacy name-only cache identities where assigned."""
+    """Refresh one organization, yielding repository names when a refresh fails."""
     archived_repos = _archived_codecov_repositories(owner, keys)
 
     headers = {
@@ -140,56 +134,51 @@ def _update_codecov_org(owner: str, keys: dict | None = None):
         'Authorization': f'bearer {os.environ["CODECOV_TOKEN"]}',
     }
     base_url = f'https://codecov.io/api/v2/github/{owner}'
-    fresh = True
-
     for repo in tqdm(
             iterable=_codecov_repositories(base_url, headers),
             desc=f'Updating Codecov data ({owner})',
     ):
-        if (repo.get('active') is False or repo['name'] in archived_repos
-                or (keys is not None and repo['name'] not in keys)):
+        name = repo['name']
+        if (repo.get('active') is False or name in archived_repos
+                or (keys is not None and name not in keys)):
             continue
-        key = catalog.cache_key(keys[repo['name']]) if keys is not None else repo['name']
+        key = catalog.cache_key(keys[name]) if keys is not None else name
 
-        # Get repo details
-        url = f'{base_url}/repos/{repo["name"]}'
-        response = helpers.s.get(url=url, headers=headers)
-        data = response.json()
-        if response.status_code != 200:
-            log.warning(f'Codecov data unavailable for {owner}/{repo["name"]}; retaining cached data.')
-            fresh = False
-            continue
+        try:
+            response = helpers.s.get(url=f'{base_url}/repos/{name}', headers=headers)
+            if response.status_code != 200:
+                raise requests.exceptions.HTTPError(
+                    f'Codecov repository details request failed (HTTP {response.status_code})')
+            file_path = os.path.join(BASE_DIR, 'codecov', key)
+            helpers.write_json_files(file_path=file_path, data=response.json(), base_dir=BASE_DIR)
 
-        file_path = os.path.join(BASE_DIR, 'codecov', key)
-        helpers.write_json_files(file_path=file_path, data=data, base_dir=BASE_DIR)
-
-        # Get coverage trend data
-        coverage_trend_data = fetch_coverage_trend_for_repo(base_url, repo["name"], headers)
-
-        # Save coverage trend data
-        if coverage_trend_data:
-            coverage_trend_path = os.path.join(BASE_DIR, 'codecov', f'{key}_coverage_trend')
-            helpers.write_json_files(file_path=coverage_trend_path,
-                                     data=_merge_coverage_history(coverage_trend_path, coverage_trend_data),
-                                     base_dir=BASE_DIR)
-    return fresh
+            coverage_trend_data = fetch_coverage_trend_for_repo(base_url, name, headers)
+            if coverage_trend_data:
+                coverage_trend_path = os.path.join(BASE_DIR, 'codecov', f'{key}_coverage_trend')
+                helpers.write_json_files(file_path=coverage_trend_path,
+                                         data=_merge_coverage_history(coverage_trend_path, coverage_trend_data),
+                                         base_dir=BASE_DIR)
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            log.warning(f'Codecov refresh failed for {owner}/{name}: {error}')
+            yield f'{owner}/{name}'
 
 
 def update_codecov():
     """Collect coverage separately for each discovered org, preserving failed-org caches."""
     state = catalog.read_json(os.path.join(BASE_DIR, 'github', 'catalog.json'), None)
     if state is None:
-        return _update_codecov_org(os.environ['GITHUB_REPOSITORY_OWNER'])
+        return not list(_update_codecov_org(os.environ['GITHUB_REPOSITORY_OWNER']))
     records = catalog.read_json(os.path.join(BASE_DIR, 'github', 'repos.json'), [])
     for org in state['organizations']:
         keys = {repo['name']: repo for repo in records
                 if catalog.full_name(repo).split('/')[0].lower() == org['name'].lower() and not repo.get('private')}
+        failures = org['codecov_failed_repos'] = []
         try:
-            fresh = _update_codecov_org(org['name'], keys)
-            org['codecov_status'] = 'ok' if fresh else 'stale'
-        except Exception:
+            failures.extend(_update_codecov_org(org['name'], keys))
+            org['codecov_status'] = 'partial' if failures else 'ok'
+        except Exception as error:
             org['codecov_status'] = 'stale'
-            log.warning(f'Codecov organization {org["name"]} unavailable; retaining its cached data.')
+            log.warning(f'Codecov organization {org["name"]} unavailable: {error}')
     helpers.write_json_files(os.path.join(BASE_DIR, 'github', 'catalog'), state, base_dir=BASE_DIR)
 
 

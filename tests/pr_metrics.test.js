@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 require('../gh-pages-template/assets/js/refresh-status.js');
+require('../gh-pages-template/assets/js/collection-status.js');
 const { initialize, loadReport, compare, duration } = require('../gh-pages-template/assets/js/pr-metrics.js');
 
 const template = fs.readFileSync(path.join(__dirname, '../gh-pages-template/pr-metrics.html'), 'utf8').split('---')[2];
@@ -77,6 +78,14 @@ afterEach(() => {
 
 test('each view exposes named controls, column headers and a readable result count or heading', () => {
     start();
+    expect(find('#collection-status').hidden).toBe(true);
+    expect(find('#coverage summary').textContent).toBe('About this data');
+    const avatar = cell('title').querySelector('.org-avatar');
+    expect(avatar.src).toBe('https://github.com/Org.png?size=32');
+    expect(avatar.alt).toBe('');
+    expect(find('#org option[value="Other"] .org-avatar').src).toBe('https://github.com/Other.png?size=32');
+    avatar.dispatchEvent(new Event('error'));
+    expect(avatar.hidden).toBe(true);
     expect(find('fieldset#totals').getAttribute('aria-label')).toBe('Open pull request counts');
     expect(find('fieldset#views').getAttribute('aria-label')).toBe('View');
     const region = find('#results section[aria-label="Sortable results"]');
@@ -103,7 +112,7 @@ test('current decisions, review activity and readiness are distinct and drill do
     expect(cell('review', 3).textContent).not.toContain('Approved');
     expect(cell('ci', 2).textContent).toBe('No checks');
     expect(cell('reactionCount').textContent).toContain('❤️ 2');
-    expect(cell('title').querySelector('img')).toBeNull();
+    expect(cell('title').querySelector('.pull-title > a img')).toBeNull();
     expect(cell('title').textContent).toContain('<img src=x>');
     const url = 'https://github.com/Org/demo/pull/10';
     expect(cell('title').querySelector('a').href).toBe(url);
@@ -312,10 +321,17 @@ test('handles unavailable, stale and legacy snapshots without claiming zero cont
         demo: {collected_at: 'bad', pull_requests: [pull(3, {author_id: 'C'})]},
         'Old/name': {...cache(), collected_at: date(10), history_checkpoint: null},
     };
-    start(data, {...metadata, registry_fresh: false, organization_status: [{name: 'Old', status: 'stale'}]}, {
+    const logs = 'https://github.com/LizardByte/dashboard/actions/runs/123/job/456';
+    start(data, {...metadata, registry_fresh: false, collection_log_url: logs,
+        organization_status: [{name: 'Old', status: 'stale'}]}, {
         'Org/demo': {...merges({A: 30}), collected_at: date(10)}, 'Other/demo': null, demo: merges({}),
     });
-    expect(find('summary').textContent).toContain('8 notices');
+    expect(find('#collection-status summary').textContent).toContain('8 notices');
+    expect(find('#collection-status a').href).toBe(logs);
+    expect(find('#coverage summary').textContent).toBe('About this data');
+    click('#collection-status summary');
+    expect(find('#coverage').open).toBe(false);
+    expect(find('#collection-status').open).toBe(true);
     expect(cell('orgMerges').textContent).toBe('—');
     expect(cell('repoMerges').textContent).toBe('30');
     change('account', 'Unknown');
@@ -514,6 +530,8 @@ test('without any snapshots the page never shows an empty backlog as a real zero
     start({'Org/demo': null}, {...metadata, scheduled_run_minutes_utc: undefined});
     expect(find('#loading').textContent).toContain('No pull request snapshots');
     expect(find('#report').hidden).toBe(true);
+    expect(find('#collection-status').hidden).toBe(false);
+    expect(find('#notices').textContent).toContain('Org/demo · PR snapshot unavailable');
     expect(find('#refresh-status').hidden).toBe(false);
     expect(find('#snapshot').dateTime).toBe('2026-03-20T00:00:00.000Z');
     expect(find('#estimate').hidden).toBe(true);
