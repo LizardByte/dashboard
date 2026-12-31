@@ -88,7 +88,8 @@ jobs:
       - name: Build dashboard data
         env:
           DASHBOARD_COLLECTION_LOG_URL: >-
-            ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/job/${{ job.check_run_id }}
+            ${{ format('{0}/{1}/actions/runs/{2}/job/{3}',
+            github.server_url, github.repository, github.run_id, job.check_run_id) }}
         run: uv run --locked --no-build --no-dev --no-sync python -u -m src.builder
 
       - name: Prepare Artifacts  # uploading artifacts will fail if not zipped due to very large quantity of files
