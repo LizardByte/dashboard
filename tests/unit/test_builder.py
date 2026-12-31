@@ -273,6 +273,7 @@ def test_build_end_to_end(monkeypatch, tmp_path):
     pr_metric_cache = {
         'repository': 'demo',
         'collected_at': '2026-01-05T00:00:00+00:00',
+        'history_checkpoint': None,
         'pull_requests': [],
     }
     _write_json(base / 'github' / 'prMetrics' / 'demo.json', pr_metric_cache)
@@ -290,6 +291,8 @@ def test_build_end_to_end(monkeypatch, tmp_path):
             return fixed_now
 
     monkeypatch.setattr(builder, 'datetime', FixedDatetime)
+    collection_log = 'https://github.com/LizardByte/dashboard/actions/runs/123/job/456'
+    monkeypatch.setenv('DASHBOARD_COLLECTION_LOG_URL', collection_log)
 
     builder.build()
 
@@ -310,6 +313,10 @@ def test_build_end_to_end(monkeypatch, tmp_path):
     assert metadata['repo_count'] == 1
     assert metadata['updated_at'] == fixed_now.isoformat()
     assert metadata['scheduled_run_minutes_utc'] == list(range(0, 1440, 180))
+    assert metadata['collection_log_url'] == collection_log
+    assert metadata['pr_collection'] == {'demo': {
+        'collected_at': pr_metric_cache['collected_at'], 'history_checkpoint': None,
+    }}
 
     codecov_badge = json.loads((base / 'shields/codecov/demo.json').read_text(encoding='utf-8'))
     assert codecov_badge == {'schemaVersion': 1, 'label': 'codecov', 'message': '0%', 'color': 'red'}

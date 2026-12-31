@@ -46,6 +46,7 @@ scripts:
   - src: https://cdn.datatables.net/buttons/3.2.6/js/dataTables.buttons.min.js
   - src: https://cdn.datatables.net/buttons/3.2.6/js/buttons.html5.min.js
   - /assets/js/refresh-status.js
+  - /assets/js/collection-status.js
   - /assets/js/dashboard.js
 ---
 
@@ -64,7 +65,11 @@ globalThis.DASHBOARD_CONFIG = {
 
 <div id="dashboard-content" style="display:none">
 
-  <output id="collection-status" class="alert alert-warning" hidden></output>
+  <details id="collection-status" class="alert alert-warning" open hidden>
+    <summary>Some data is stale or missing</summary>
+    <ul></ul>
+    <a hidden>View collection logs on GitHub</a>
+  </details>
   <div class="mb-4">
     <label for="organization-filter" class="form-label">Organization</label>
     <select id="organization-filter" class="form-select">

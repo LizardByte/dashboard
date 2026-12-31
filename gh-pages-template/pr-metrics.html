@@ -9,6 +9,7 @@ scripts:
   - src: "https://cdnjs.cloudflare.com/ajax/libs/plotly.js/4.4.0/plotly.min.js"
     integrity: "sha512-qVy7T2mAxlnAodem/am3psqqnVED5QxczyR09bxfVCzg2j/L3nrzzc1Jgg412HL9yhGbswcnnaUiRwsi+ZnY6w=="
   - /assets/js/refresh-status.js
+  - /assets/js/collection-status.js
   - /assets/js/pr-metrics.js
 ---
 
@@ -24,6 +25,12 @@ scripts:
   </div>
   <output id="loading">Loading pull requests…</output>
   <noscript>Enable JavaScript to explore pull requests.</noscript>
+
+  <details id="collection-status" hidden>
+    <summary>Some data is stale or missing</summary>
+    <ul id="notices"></ul>
+    <a hidden>View collection logs on GitHub</a>
+  </details>
 
   <div id="report" hidden>
     <details id="coverage">
@@ -45,11 +52,13 @@ scripts:
         account IDs and stay fixed when you change the history window. A dash means a total is unavailable.</p>
       <p>Bot accounts include GitHub bots and known automation accounts. Missing account or check data
         appears as unknown. Totals exclude unavailable repositories.</p>
-      <ul id="notices"></ul>
     </details>
 
     <div class="scope">
-      <label>Organization<select id="org"><option value="">All organizations</option></select></label>
+      <label>Organization<select id="org">
+        <button type="button"><selectedcontent></selectedcontent></button>
+        <option value="">All organizations</option>
+      </select></label>
       <label>Repository<select id="repo"><option value="">All repositories</option></select></label>
       <label>Author<select id="author"><option value="">All authors</option></select></label>
       <label>Account<select id="account">

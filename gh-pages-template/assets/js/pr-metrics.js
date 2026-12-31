@@ -63,11 +63,11 @@ function lifetimeCounts(history, metadata, notices, now, repos) {
     for (const [repo, data] of Object.entries(history)) {
         if (!data) {
             complete = false;
-            notices.append(element('li', repo + ' · all-time merges unavailable'));
+            notices.push(repo + ' · all-time merges unavailable');
             continue;
         }
         if (now - Date.parse(data.collected_at) > 6 * 3600000) {
-            notices.append(element('li', repo + ' · all-time merges last collected ' + timestamp(data.collected_at)));
+            notices.push(repo + ' · all-time merges last collected ' + timestamp(data.collected_at));
         }
         for (const [author, count] of Object.entries(data.counts)) {
             totals.set(author, (totals.get(author) || 0) + count);
@@ -253,10 +253,21 @@ function authorLabel(name, key, account, select) {
     return label;
 }
 
+function organizationAvatar(owner) {
+    const image = element('img', '', 'org-avatar');
+    image.alt = '';
+    image.width = 16;
+    image.height = 16;
+    image.src = `https://github.com/${encodeURIComponent(owner)}.png?size=32`;
+    image.addEventListener('error', () => { image.hidden = true; });
+    return image;
+}
+
 function titleCell(pr, select) {
     const box = element('div', '', 'pull-title');
     const subline = element('div', '', 'pull-meta');
-    subline.append(action(pr.repo, () => select('repo', pr.repo), 'Filter by repository'), ' ', link('#' + pr.number, pr.url));
+    subline.append(organizationAvatar(organization(pr.repo)), ' ',
+        action(pr.repo, () => select('repo', pr.repo), 'Filter by repository'), ' ', link('#' + pr.number, pr.url));
     box.append(link(pr.title, pr.url), subline);
     return box;
 }
@@ -498,29 +509,12 @@ function renderTable(root, columns, rows, sort, onSort, view) {
     pinHeader(table);
 }
 
-function showCollectionNotices(root, caches, metadata, now) {
-    const notices = root.querySelector('#notices');
-    const warn = text => notices.append(element('li', text));
-    if (!metadata.registry_fresh) warn('Using the last known organization list.');
-    for (const org of metadata.organization_status) {
-        if (org.status !== 'ok') warn(`${org.name} · inventory ${org.status}`);
+function populate(select, values, avatar) {
+    for (const value of [...new Set(values)].sort(COLLATOR.compare)) {
+        const option = new Option(value, value);
+        if (avatar) option.prepend(organizationAvatar(value));
+        select.add(option);
     }
-    for (const [repo, cache] of Object.entries(caches)) {
-        const collected = Date.parse(cache?.collected_at);
-        if (cache && 'history_checkpoint' in cache) warn(`${repo} · completed PR history is incomplete`);
-        if (!cache) warn(`${repo} · unavailable`);
-        else if (!Number.isFinite(collected)) warn(`${repo} · collection time unknown`);
-        else if (now - collected > 6 * 3600000) warn(`${repo} · last collected ${timestamp(collected)}`);
-    }
-    if (notices.childElementCount) {
-        const summary = root.querySelector('summary');
-        summary.className = 'warning';
-        summary.textContent = `Some data is stale or missing · ${notices.childElementCount} notices`;
-    }
-}
-
-function populate(select, values) {
-    for (const value of [...new Set(values)].sort(COLLATOR.compare)) select.add(new Option(value, value));
 }
 
 function limitChoices(select, values) {
@@ -587,15 +581,20 @@ function initialize(root, caches, metadata, historyData) {
     const now = Math.floor(Date.parse(metadata.updated_at) / 1000) * 1000;
     globalThis.showRefreshStatus(metadata);
     const repos = Object.keys(caches).filter(repo => caches[repo]);
+    const collection = globalThis.dashboardCollection;
+    const notices = [
+        ...collection.inventoryNotices(metadata),
+        ...collection.pullRequestNotices(caches, metadata.updated_at),
+    ];
+    const lifetime = lifetimeCounts(historyData, metadata, notices, now, repos);
+    collection.show(get('collection-status'), notices, metadata.collection_log_url);
     if (!repos.length) {
         get('loading').textContent = 'No pull request snapshots are available.';
         return;
     }
-    const lifetime = lifetimeCounts(historyData, metadata, get('notices'), now, repos);
-    showCollectionNotices(root, caches, metadata, now);
     const authors = indexAuthors(repos, caches);
     const pulls = repos.flatMap(repo => caches[repo].pull_requests.map(pr => normalize(pr, repo, lifetime, authors)));
-    populate(get('org'), Object.keys(caches).map(organization));
+    populate(get('org'), Object.keys(caches).map(organization), true);
     populate(get('repo'), Object.keys(caches));
     for (const [key, author] of [...authors].sort(([, a], [, b]) => COLLATOR.compare(a.name, b.name))) {
         get('author').add(new Option(author.name, key));

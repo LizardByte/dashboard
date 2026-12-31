@@ -1,4 +1,6 @@
 #collection-status:not([hidden]) { display: block; }
+#collection-status summary { width: fit-content; color: light-dark(#87510c, #f3c37c); font-weight: 650; }
+#collection-status ul { max-height: 10rem; overflow-y: auto; padding-inline-start: 1.2rem; }
 .jackal-prose :is(.js-plotly-plot, .dataTables_wrapper, .dt-container) { min-width: 0; }
 .jackal-prose [id^="chart-"] { min-height: 20rem; }
 .jackal-prose .dt-container .dt-layout-row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }

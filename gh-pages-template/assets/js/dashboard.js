@@ -86,14 +86,16 @@ function configureOrganizations(repos, render) {
 function renderCollectionStatus(metadata) {
     const status = document.getElementById('collection-status');
     if (!status) return;
-    const stale = (metadata.organization_status || [])
-        .filter(org => org.status !== 'ok' || org.codecov_status === 'stale')
-        .map(org => org.name);
-    const messages = [];
-    if (metadata.registry_fresh === false) messages.push('The organization list could not be refreshed.');
-    if (stale.length) messages.push(`Some data could not be refreshed for ${stale.join(', ')}.`);
-    status.hidden = messages.length === 0;
-    status.textContent = messages.length ? `${messages.join(' ')} Showing available cached data.` : '';
+    const collection = globalThis.dashboardCollection;
+    const notices = collection.inventoryNotices(metadata);
+    for (const org of metadata.organization_status || []) {
+        if (org.codecov_status === 'stale') notices.push(`${org.name} · Codecov organization data could not be refreshed`);
+        for (const repo of org.codecov_failed_repos || []) {
+            notices.push(`${repo} · Codecov data could not be fully refreshed`);
+        }
+    }
+    notices.push(...collection.pullRequestNotices(metadata.pr_collection || {}, metadata.updated_at));
+    collection.show(status, notices, metadata.collection_log_url);
 }
 
 function clearRepositoryCharts() {
