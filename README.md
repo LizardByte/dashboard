@@ -114,8 +114,6 @@ its pull request. The default order puts maintainer decisions and reviews first.
 to see the worker's order. **Compare priorities** explains both sets of numbers. Select a row to inspect
 failed checks, review evidence and tester replies. Review eligibility is independent of merge readiness.
 
-[Example with synthetic reports](docs/air.png)
-
 ### Worker reports
 
 The page reads public JSON from the separate `air-data` branch of `LizardByte/dashboard` on each load.
@@ -137,12 +135,12 @@ The name should identify the worker without disclosing a private hostname.
    assessments. Exclude local notes, file paths, logs, secrets, private repositories and raw discussions.
    Schema validation alone cannot verify visibility.
 3. Validate the proposed JSON using a trusted checkout of Dashboard. These checks require Node.js
-   and no installed packages.
+   and no installed packages. Pass the JSON on standard input.
 
    ```sh
-   node scripts/validate-air.js --registry workers.json
-   node scripts/validate-air.js windows workers/windows.json
-   node scripts/validate-air.js mac-mini workers/mac-mini.json
+   node scripts/validate-air.js --registry < workers.json
+   node scripts/validate-air.js windows < workers/windows.json
+   node scripts/validate-air.js mac-mini < workers/mac-mini.json
    ```
 
 4. Publish only the worker's own file to `air-data` using the current file SHA. On a concurrent edit,

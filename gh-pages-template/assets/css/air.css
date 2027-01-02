@@ -41,6 +41,10 @@
   gap: 1rem;
   flex-wrap: wrap;
 }
+#resolver #air-status:not([hidden]) {
+  display: block;
+  margin-bottom: 1rem;
+}
 #resolver .heading {
   margin: 0.7rem 0 1.12rem;
 }
@@ -296,6 +300,8 @@ body:has(#resolver) .jackal-prose:has(#resolver) {
   z-index: 2;
 }
 #resolver table th {
+  position: relative;
+  cursor: pointer;
   color: var(--mut);
   font-size: clamp(0.758rem, 0.83vw, 0.89rem);
   vertical-align: bottom;
@@ -603,10 +609,6 @@ body:has(#resolver) .jackal-prose:has(#resolver) {
 }
 #resolver #restore-priority:hover {
   text-decoration: underline;
-}
-#resolver table th {
-  position: relative;
-  cursor: pointer;
 }
 #resolver .sort-field {
   display: flex;

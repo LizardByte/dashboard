@@ -109,18 +109,22 @@ const icon = {
     clock: svg('M12 6v6l3 2 M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0'),
     arrow: svg('M6 18 18 6 M6 6h12v12'),
 };
-const ext = (url, label, style = '', hint = '') =>
-    /^https:\/\/(?:github\.com|app\.lizardbyte\.dev|sonarcloud\.io|app\.codecov\.io)\/[^\s<>"\\]*$/.test(url)
-        ? '<a target="_blank" rel="noopener noreferrer" class="' +
-          style +
-          '" href="' +
-          esc(url) +
-          '"' +
-          (hint ? ' aria-label="' + esc(hint) + '"' : '') +
-          '>' +
-          label +
-          '</a>'
-        : label;
+function ext(url, label, style = '', hint = '') {
+    const allowed = /^https:\/\/(?:github\.com|app\.lizardbyte\.dev|sonarcloud\.io|app\.codecov\.io)\/[^\s<>"\\]*$/;
+    if (!allowed.test(url)) return label;
+    const description = hint ? ' aria-label="' + esc(hint) + '"' : '';
+    return (
+        '<a target="_blank" rel="noopener noreferrer" class="' +
+        style +
+        '" href="' +
+        esc(url) +
+        '"' +
+        description +
+        '>' +
+        label +
+        '</a>'
+    );
+}
 const url = (item, kind = 'pull') => 'https://github.com/' + item.repository + '/' + kind + '/' + item.number;
 const key = (x) => (x ? x.repository + '#' + x.number : '');
 const short = (x) => key(x).split('/').at(-1);
@@ -194,6 +198,10 @@ function nextStep(r) {
     if (reviewStage(r) === 'changes') return 'Address requested changes.';
     if (r.ci?.state === 'Failing') return 'Investigate failed checks.';
     if (!green(r)) return 'Verify merge status and outstanding checks.';
+    return reviewStep(r);
+}
+
+function reviewStep(r) {
     if (waiting(r)) {
         const what = reviewStage(r) === 'addressed' ? 'maintainer re-review' : 'maintainer review';
         return 'Waiting for ' + what + (testerPending(r) ? ' and tester feedback' : '') + '.';
@@ -349,14 +357,9 @@ function stateCell(s) {
 function stateNote(r) {
     if (!active(r)) return '';
     const t = lastEvent(r);
+    const wait = Date.parse(r.prioritySince) === t ? 'Waiting since' : 'Wait estimated from';
     const reference = Number.isFinite(t)
-        ? '<span class="rank-time">' +
-          (Date.parse(r.prioritySince) === t ? 'Waiting since' : 'Wait estimated from') +
-          ' ' +
-          date(t) +
-          ' · ' +
-          time(t) +
-          ' ET</span>'
+        ? '<span class="rank-time">' + wait + ' ' + date(t) + ' · ' + time(t) + ' ET</span>'
         : '';
     const note = (who, s) =>
         '<span><b>' + who + ' ' + s.level + ' · ' + esc(s.name) + '</b> · ' + esc(s.reason) + '</span>';
@@ -377,7 +380,10 @@ const columns = {
     pr: (r) => r.pullRequest?.number,
     intent: (r) => r.intent,
     machine: (r) => r.host,
-    merge: (r) => (r.pullRequest ? mergeRank[isOpen(r) ? r.pullRequest.merge : r.pullRequest.state] : null),
+    merge: (r) => {
+        if (!r.pullRequest) return null;
+        return mergeRank[isOpen(r) ? r.pullRequest.merge : r.pullRequest.state];
+    },
     ci: (r) => (r.ci ? ciRank[r.ci.state] : null),
     request: (r) => r.testing?.request,
     reply: (r) => r.testing?.reply?.outcome || (r.testing?.url ? 'Waiting' : null),
@@ -412,35 +418,24 @@ const names = (s) =>
         .replace('Homebrew / macos-', 'Homebrew · macOS ')
         .replace('Archlinux / Archlinux', 'Arch Linux')
         .replace(' / ', ' · ');
+function checkSummary(c) {
+    const failed = c.counts.failed;
+    if (!failed) return c.state === 'Passing' ? c.counts.passed + ' passed' : c.total + ' reported';
+    const first = c.details.find((job) => job.status === 'failed');
+    return names(first.name) + (failed > 1 ? ' +' + (failed - 1) : '');
+}
+
 function ciCell(c, id, p) {
     if (!c) return dash;
-    const fail = c.counts.failed,
-        ok = c.state === 'Passing';
-    const first = c.details.find((x) => x.status === 'failed');
-    const label = fail ? fail + ' of ' + c.total + ' failed' : c.state;
-    const detail = fail
-        ? names(first.name) + (fail > 1 ? ' +' + (fail - 1) : '')
-        : ok
-          ? c.counts.passed + ' passed'
-          : c.total + ' reported';
-    return (
-        '<button class="check toggle" type="button" aria-expanded="false" aria-controls="' +
-        id +
-        '" aria-label="Check details for ' +
-        esc(short(p)) +
-        ' · ' +
-        esc(label) +
-        '"><span class="status ' +
-        (fail ? 'bad' : ok ? 'ok' : 'warn') +
-        '">' +
-        (ok ? icon.check : '') +
-        esc(label) +
-        icon.down +
-        '</span>' +
-        hint(detail) +
-        (c.attribution ? hint(c.attribution === 'Unverified' ? 'Cause unknown' : c.attribution, 'cause') : '') +
-        '</button>'
-    );
+    const failed = c.counts.failed;
+    const ok = c.state === 'Passing';
+    const label = failed ? failed + ' of ' + c.total + ' failed' : c.state;
+    const tone = { Passing: 'ok', Failing: 'bad' }[c.state] || 'warn';
+    const cause = c.attribution === 'Unverified' ? 'Cause unknown' : c.attribution;
+    const title = 'Check details for ' + short(p) + ' · ' + label;
+    return `<button class="check toggle" type="button" aria-expanded="false" aria-controls="${id}"
+        aria-label="${esc(title)}"><span class="status ${tone}">${ok ? icon.check : ''}${esc(label)}${icon.down}</span>
+        ${hint(checkSummary(c))}${cause ? hint(cause, 'cause') : ''}</button>`;
 }
 
 function checkCounts(counts) {
@@ -585,31 +580,35 @@ function reviewDetails(r) {
     return '';
 }
 
+function mergeCell(r) {
+    const pr = r.pullRequest;
+    if (!pr) return dash;
+    if (!isOpen(r)) return tag(pr.state === 'merged' ? 'Merged' : 'Closed');
+    if (pr.merge === 'Clean') return '<span class="status ok">' + icon.check + 'Clean</span>';
+    return tag(pr.merge, pr.merge === 'Conflict' ? 'bad' : 'warn');
+}
+
+function requestCell(testing) {
+    if (!testing) return dash;
+    if (testing.url) return ext(testing.url, 'Sent ' + icon.arrow, 'sent');
+    return '<span class="dim">' + esc(testing.request) + '</span>';
+}
+
+function replyCell(testing) {
+    if (!testing?.reply) return testing?.url ? '<span class="dim">Waiting</span>' : dash;
+    const { url, outcome } = testing.reply;
+    return ext(url, esc(outcome) + icon.arrow, outcome === 'Confirmed' ? 'positive' : 'mixed');
+}
+
+function pullRequestCell(pr) {
+    if (!pr) return '<span class="dim">No PR yet</span>';
+    const draft = pr.draft ? tag('Draft') : '';
+    return identity(pr, 'pull') + '<div class="links">' + metrics(pr) + draft + '</div>';
+}
+
 function makeRow(r, i, headers, moment) {
-    const { issue, pullRequest: p, ci: c, testing: t } = r,
-        id = 'details-' + i;
-    const merge = !p
-        ? dash
-        : !isOpen(r)
-          ? tag(p.state === 'merged' ? 'Merged' : 'Closed')
-          : p.merge === 'Clean'
-            ? '<span class="status ok">' + icon.check + 'Clean</span>'
-            : tag(p.merge, p.merge === 'Conflict' ? 'bad' : 'warn');
-    const request = t?.url
-        ? ext(t.url, 'Sent ' + icon.arrow, 'sent')
-        : t
-          ? '<span class="dim">' + esc(t.request) + '</span>'
-          : dash;
-    const reply = t?.reply
-        ? ext(
-              t.reply.url,
-              esc(t.reply.outcome) + icon.arrow,
-              t.reply.outcome === 'Confirmed' ? 'positive' : 'mixed',
-          )
-        : t?.url
-          ? '<span class="dim">Waiting</span>'
-          : dash;
-    const maint = reviewCell(r);
+    const { issue, pullRequest: p, ci: c, testing: t } = r;
+    const id = 'details-' + i;
     const more =
         '<button class="expand toggle" type="button" aria-controls="' +
         id +
@@ -619,22 +618,20 @@ function makeRow(r, i, headers, moment) {
         icon.down +
         '</button>';
     const issueCell = identity(issue, 'issues') + (issue.state === 'closed' ? tag('Closed') : '');
-    const prCell = p
-        ? identity(p, 'pull') + '<div class="links">' + metrics(p) + (p.draft ? tag('Draft') : '') + '</div>'
-        : '<span class="dim">No PR yet</span>';
+    const intentClass = r.intent === 'Refs' ? '' : 'info';
     const step = nextStep(r);
     const cols = [
         stateCell(maintainerState(r)),
         stateCell(botState(r)),
         issueCell,
-        prCell,
-        r.intent ? tag(r.intent, r.intent === 'Refs' ? '' : 'info') : dash,
+        pullRequestCell(p),
+        r.intent ? tag(r.intent, intentClass) : dash,
         esc(r.host),
-        merge,
+        mergeCell(r),
         ciCell(c, id, p),
-        request,
-        reply,
-        maint,
+        requestCell(t),
+        replyCell(t),
+        reviewCell(r),
         '<div class="action"><span>' + esc(step) + '</span>' + more + '</div>',
     ];
     return (
@@ -736,7 +733,9 @@ function initialize(root, sources) {
     }
 
     function changeSort(key, restore = false) {
-        direction = restore ? 1 : key === sortKey ? -direction : firstDesc.has(key) ? -1 : 1;
+        if (restore) direction = 1;
+        else if (key === sortKey) direction = -direction;
+        else direction = firstDesc.has(key) ? -1 : 1;
         sortKey = key;
         page = 0;
         render();
@@ -769,7 +768,8 @@ function initialize(root, sources) {
             } else th.removeAttribute('aria-sort');
             const nextDesc = selected ? direction === 1 : firstDesc.has(key);
             button.title = 'Sort ' + headers[i] + (nextDesc ? ' descending' : ' ascending');
-            button.lastChild.innerHTML = selected ? (direction === 1 ? upArrow : downArrow) : neutralArrows;
+            const arrow = direction === 1 ? upArrow : downArrow;
+            button.lastChild.innerHTML = selected ? arrow : neutralArrows;
         });
         const defaultOrder = sortKey === 'maintainer' && direction === 1;
         $('restore-priority').hidden = defaultOrder;
@@ -793,7 +793,7 @@ function initialize(root, sources) {
         const values =
             id === 'filter'
                 ? Object.keys(filters).filter((name) => name === 'Any status' || possible.has(name))
-                : ['', ...Array.from(possible).filter(Boolean).sort()];
+                : ['', ...Array.from(possible).filter(Boolean).sort(collator.compare)];
         const options = values.map((v) => opt(v, v || (id === 'repo' ? 'All repositories' : 'All'))).join('');
         if (select.innerHTML !== options) {
             select.innerHTML = options;
@@ -803,7 +803,7 @@ function initialize(root, sources) {
 
     function matchingRows(changeTab) {
         const terms = $('q').value.trim().toLowerCase().split(/\s+/);
-        const scope = data.filter(views[view]);
+        const scope = data.filter((row) => views[view](row));
         const hits = scope.filter((r) => {
             const text = [
                 key(r.issue),
@@ -849,6 +849,16 @@ function initialize(root, sources) {
         return hits.filter((r) => menus.every((id) => matches(r, id)));
     }
 
+    function resultContext(list) {
+        if (view === 'For your review') {
+            return ' · ' + list.filter(green).length + ' passing and clean · Includes negative replies';
+        }
+        if ($('filter').value === 'Awaiting maintainer review') {
+            return ' · ' + list.filter(both).length + ' also waiting for testers';
+        }
+        return '';
+    }
+
     function render(changeTab = false) {
         const list = matchingRows(changeTab).sort(compareRows);
         const end = Math.max(1, Math.ceil(list.length / size));
@@ -867,11 +877,7 @@ function initialize(root, sources) {
             (list.length
                 ? 'Showing ' + (start + 1) + '–' + Math.min(list.length, start + size) + ' of ' + list.length
                 : 'No matches') +
-            (view === 'For your review'
-                ? ' · ' + list.filter(green).length + ' passing and clean · Includes negative replies'
-                : $('filter').value === 'Awaiting maintainer review'
-                  ? ' · ' + list.filter(both).length + ' also waiting for testers'
-                  : '') +
+            resultContext(list) +
             showSort();
         $('page').textContent = 'Page ' + (page + 1) + ' of ' + end;
         $('prev').disabled = !page;

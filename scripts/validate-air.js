@@ -6,9 +6,9 @@ const { readFileSync } = require('node:fs');
 const { validRegistry, validReport } = require('../gh-pages-template/assets/js/air-report');
 const schema = require('../gh-pages-template/assets/air.schema.json');
 
-const [, , worker, file] = process.argv;
+const worker = process.argv[2];
 try {
-    const input = JSON.parse(readFileSync(file, 'utf8'));
+    const input = JSON.parse(readFileSync(0, 'utf8'));
     const valid = worker === '--registry' ? validRegistry(input) : validReport(input, worker, schema);
     if (!valid) throw new Error('Report does not match the AIR v1 contract or worker ID.');
 } catch (error) {

@@ -30,7 +30,7 @@ scripts:
     </div>
     <div class="time" id="stamp"></div>
   </div>
-  <p id="air-status" role="status">Loading AIR reports…</p>
+  <output id="air-status">Loading AIR reports…</output>
   <noscript>Enable JavaScript to view AIR reports.</noscript>
   <div id="air-report" hidden>
     <nav id="views" aria-label="Choose a view"></nav>
@@ -64,7 +64,7 @@ scripts:
       <button id="reset">Reset</button>
     </div>
     <div class="summary">
-      <span id="result" role="status"></span>
+      <output id="result"></output>
       <div class="rank-tools">
         <button id="restore-priority" type="button" hidden>Restore priority</button>
         <button type="button" id="compare" aria-expanded="false" aria-controls="priorities">

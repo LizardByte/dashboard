@@ -136,21 +136,13 @@ afterEach(() => {
 describe('worker contract', () => {
     test('validates proposed files before publication using the worker command', () => {
         const { spawnSync } = require('node:child_process');
-        const folder = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'air-contract-'));
-        const file = path.join(folder, 'report.json');
+        const script = path.join(__dirname, '../scripts/validate-air.js');
         function validate(id, data) {
-            fs.writeFileSync(file, JSON.stringify(data));
-            const script = path.join(__dirname, '../scripts/validate-air.js');
-            return spawnSync(process.execPath, [script, id, file]).status;
+            return spawnSync(process.execPath, [script, id], { input: JSON.stringify(data) }).status;
         }
-        try {
-            expect(validate('--registry', { schemaVersion: 1, workers: ['windows'] })).toBe(0);
-            expect(validate('windows', report([record(1)]))).toBe(0);
-            expect(validate('mac-mini', report([record(1)]))).toBe(1);
-        } finally {
-            fs.unlinkSync(file);
-            fs.rmdirSync(folder);
-        }
+        expect(validate('--registry', { schemaVersion: 1, workers: ['windows'] })).toBe(0);
+        expect(validate('windows', report([record(1)]))).toBe(0);
+        expect(validate('mac-mini', report([record(1)]))).toBe(1);
     });
 
     test('only accepts a versioned list of distinct safe worker IDs', () => {
