@@ -107,6 +107,65 @@ The first run builds a year of detail and a separate merged-PR index in `github/
 Later runs reconcile PR numbers against GitHub's merged count and publish only per-author
 totals in `assets/data/pr_authors.json`. Dashboard visitors do not need a GitHub token.
 
+## Auto Issue Resolver
+
+[Auto Issue Resolver (AIR)](https://app.lizardbyte.dev/dashboard/air/) tracks an issue alongside
+its pull request. The default order puts maintainer decisions and reviews first. Choose **Bot priority**
+to see the worker's order. **Compare priorities** explains both sets of numbers. Select a row to inspect
+failed checks, review evidence and tester replies. Review eligibility is independent of merge readiness.
+
+### Worker reports
+
+The page reads public JSON from the separate `air-data` branch of `LizardByte/dashboard` on each load.
+Workers never need to rebuild Pages or write to `master` or the collector's `database` branch.
+The registry at the root of `air-data` is named `workers.json`. For example, the following registers two workers.
+
+```json
+{"schemaVersion": 1, "workers": ["windows", "mac-mini"]}
+```
+
+Each ID names one file under `workers/`, such as `workers/windows.json` or `workers/mac-mini.json`.
+To add another machine, give it a unique lowercase ID and display name and add its ID to the registry.
+The name should identify the worker without disclosing a private hostname.
+
+1. After each run, build a complete snapshot of that worker's tracked pairs, including archived PRs and
+   issues without a PR. Follow the [v1 schema](gh-pages-template/assets/air.schema.json).
+   Use ISO 8601 timestamps with offsets. Preserve the actual GitHub observation time in `githubCheckedAt`.
+2. Verify both repositories and every linked source are public. Export only public facts and concise
+   assessments. Exclude local notes, file paths, logs, secrets, private repositories and raw discussions.
+   Schema validation alone cannot verify visibility.
+3. Validate the proposed JSON using a trusted checkout of Dashboard. These checks require Node.js
+   and no installed packages. Pass the JSON on standard input.
+
+   ```sh
+   node scripts/validate-air.js --registry < workers.json
+   node scripts/validate-air.js windows < workers/windows.json
+   node scripts/validate-air.js mac-mini < workers/mac-mini.json
+   ```
+
+4. Publish only the worker's own file to `air-data` using the current file SHA. On a concurrent edit,
+   refresh and compare timestamps. Skip older snapshots. Preserve the previous file if collection,
+   validation or publication fails. Verify the written content before reporting success.
+
+### Reading the reports
+
+- Use the original issue's repository, number, title and author even for cross-repository work.
+  Set `issue.yours` for issues filed by the designated maintainer. Record the actual closing keyword,
+  `Refs` for a reference, or `Unclear` when the relationship cannot be established.
+- For open PRs, report merge status, CI and testing for the displayed head. Include every failed job in
+  `ci.details`. Missing expected analyses belong in `ci.gap` outside the reported total.
+  Use `Unverified` for uncertain causes. Retain negative and partial responses to testing requests.
+- Keep open maintainer requests in `maintainer`. Use `review.stage` of `addressed` only with the prior
+  review URL, the current head and a link to the update. Include `feedbackHead` for an older change request.
+  Leave `nextStep` null to derive concurrent review and testing waits. Use `prioritySince` for a known
+  wait start. Otherwise provide the relevant `priorityEvents` timestamps.
+- A missing PR uses null for `pullRequest` and `intent`. Missing or archived PRs have null `ci`,
+  `testing` and `maintainer` and omit `review`.
+
+The newest `reportedAt` wins for duplicate issue and PR pairs. GitHub may cache raw files for several minutes.
+The page flags observations over two hours old and identifies cached or unavailable reports independently.
+If no worker can be loaded, the page displays the problem without claiming the queue is empty.
+
 ## Combined GitHub stars badge
 
 The dashboard publishes a [Shields.io endpoint badge](https://shields.io/badges/endpoint-badge) at

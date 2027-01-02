@@ -14,6 +14,8 @@ section_links:
     url: "#prs"
   - label: PR Metrics
     url: "/pr-metrics/"
+  - label: Auto Issue Resolver
+    url: "/air/"
   - label: License
     url: "#license"
   - label: Coverage
@@ -137,6 +139,7 @@ globalThis.DASHBOARD_CONFIG = {
   <section id="prs" class="mb-5">
     <h2>Open Pull Requests</h2>
     <p><a href="{{ '/pr-metrics/' | relative_url }}">Explore PRs by author, repository, review status and CI</a></p>
+    <p><a href="{{ '/air/' | relative_url }}">Track issues and PRs with Auto Issue Resolver (AIR)</a></p>
     <h3>By Status</h3>
     <div id="chart-prs" style="height:450px"></div>
     <h3 class="mt-4">PR Details</h3>
