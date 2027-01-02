@@ -475,6 +475,44 @@ describe('workflow and priority', () => {
 });
 
 describe('table controls and evidence', () => {
+    test('keeps outstanding issue work visible after a partial merge without reopening PR stages', () => {
+        const partial = (n) => {
+            const r = archived(n, 'merged');
+            r.issue.state = 'open';
+            r.intent = 'Refs';
+            r.nextStep = 'Investigate the remaining crash.';
+            return r;
+        };
+        const resolved = partial(2);
+        resolved.issue.state = 'closed';
+        const covered = partial(3);
+        covered.nextStep = null;
+        const full = partial(4);
+        full.intent = 'Fixes';
+        const unmerged = partial(5);
+        unmerged.pullRequest.state = 'closed';
+        const decision = partial(6);
+        decision.needsMaintainerDecision = true;
+        decision.nextStep = 'Review for closure.';
+        const data = report([partial(1), resolved, covered, full, unmerged, decision, record(7)]);
+        expect(validReport(data, 'windows', schema)).toBe(true);
+        show(data);
+        expect(slug()).toEqual(['widgets#6', 'widgets#7', 'widgets#1']);
+        expect(cell(1, 2)).toContain('Follow-up');
+        expect(cell(1, 7)).toContain('Merged');
+        expect(cell(1, 12)).toBe('Investigate the remaining crash.');
+        expect(cell(6, 1)).toContain('Decision');
+        expect(text('#totals')).toContain('1 open PR');
+        tab('Issue follow-up');
+        expect(slug()).toEqual(['widgets#6', 'widgets#1']);
+        tab('For your review');
+        expect(rows()).toHaveLength(0);
+        tab('All issues');
+        expect(cell(2, 12)).toBe('Merged.');
+        expect(cell(3, 12)).toBe('Merged.');
+        expect(cell(5, 12)).toBe('Closed without merging.');
+    });
+
     test('sorts every heading both ways, preserves empty values at the end, and restores the default', () => {
         show(
             report([
