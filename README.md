@@ -161,6 +161,10 @@ The name should identify the worker without disclosing a private hostname.
   wait start. Otherwise provide the relevant `priorityEvents` timestamps.
 - A missing PR uses null for `pullRequest` and `intent`. Missing or archived PRs have null `ci`,
   `testing` and `maintainer` and omit `review`.
+- For a merged `Refs` PR with an open issue, provide a public `nextStep` while follow-up is needed.
+  This keeps the pair in Active and Issue follow-up without counting it as an open PR. Set
+  `needsMaintainerDecision` for a closure decision. Clear the step when the work is covered, the
+  issue closes or a successor task takes over. Keep the original pair in the snapshot.
 
 The newest `reportedAt` wins for duplicate issue and PR pairs. GitHub may cache raw files for several minutes.
 The page flags observations over two hours old and identifies cached or unavailable reports independently.

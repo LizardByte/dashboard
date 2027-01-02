@@ -162,8 +162,11 @@ function combineReports(sources) {
 }
 
 const repo = (r) => (r.pullRequest || r.issue).repository;
-const isOpen = (r) => r.pullRequest?.state === 'open',
-    active = (r) => !r.pullRequest || isOpen(r);
+const isOpen = (r) => r.pullRequest?.state === 'open';
+// Workers clear the predecessor's next step when a successor takes over.
+const issueFollowUp = (r) =>
+    r.issue.state === 'open' && r.intent === 'Refs' && r.pullRequest?.state === 'merged' && !!r.nextStep;
+const active = (r) => !r.pullRequest || isOpen(r) || issueFollowUp(r);
 const review = (r) => isOpen(r) && (r.issue.yours || !!r.testing?.reply);
 const green = (r) =>
     isOpen(r) && r.ci?.state === 'Passing' && r.pullRequest.merge === 'Clean' && !r.onHold && !r.pullRequest.draft;
@@ -189,7 +192,7 @@ const both = (r) => waiting(r) && testerPending(r);
 function nextStep(r) {
     const p = r.pullRequest;
     if (!p) return r.nextStep || 'No PR yet.';
-    if (!isOpen(r)) return p.state === 'merged' ? 'Merged.' : 'Closed without merging.';
+    if (!isOpen(r) && !issueFollowUp(r)) return p.state === 'merged' ? 'Merged.' : 'Closed without merging.';
     if (r.nextStep) return r.nextStep;
     if (r.onHold) return 'On hold.';
     if (r.maintainer) return r.maintainer.request;
@@ -213,6 +216,7 @@ function reviewStep(r) {
 const views = {
     Active: active,
     'For your review': review,
+    'Issue follow-up': issueFollowUp,
     'Maintainer feedback': (r) => isOpen(r) && (!!r.maintainer || reviewStage(r) === 'changes'),
     'Failed CI': (r) => isOpen(r) && r.ci?.state === 'Failing',
     Conflicts: (r) => isOpen(r) && r.pullRequest.merge === 'Conflict',
