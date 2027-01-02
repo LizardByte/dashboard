@@ -1,0 +1,350 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Auto Issue Resolver worker report v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "machine", "reportedAt", "githubCheckedAt", "records"],
+  "properties": {
+    "schemaVersion": {
+      "enum": [1]
+    },
+    "machine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "reportedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "githubCheckedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "records": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "issue",
+          "pullRequest",
+          "intent",
+          "ci",
+          "testing",
+          "maintainer",
+          "onHold",
+          "priority",
+          "nextStep"
+        ],
+        "properties": {
+          "issue": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["repository", "number", "title", "state", "author", "yours"],
+            "properties": {
+              "repository": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$"
+              },
+              "number": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "state": {
+                "enum": ["open", "closed"]
+              },
+              "author": {
+                "type": "string",
+                "minLength": 1
+              },
+              "yours": {
+                "type": "boolean"
+              }
+            }
+          },
+          "pullRequest": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": [
+              "repository",
+              "number",
+              "title",
+              "state",
+              "base",
+              "head",
+              "draft",
+              "merge",
+              "reviewDecision"
+            ],
+            "properties": {
+              "repository": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$"
+              },
+              "number": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "state": {
+                "enum": ["open", "closed", "merged"]
+              },
+              "base": {
+                "type": "string",
+                "minLength": 1
+              },
+              "head": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{40}$"
+              },
+              "draft": {
+                "type": "boolean"
+              },
+              "merge": {
+                "enum": ["Clean", "Conflict", "Unknown", null]
+              },
+              "reviewDecision": {
+                "enum": ["REVIEW_REQUIRED", "APPROVED", "CHANGES_REQUESTED", null]
+              }
+            }
+          },
+          "intent": {
+            "enum": ["Fixes", "Closes", "Resolves", "Refs", "Unclear", null]
+          },
+          "ci": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["state", "total", "counts", "details", "attribution", "assessment", "gap"],
+            "properties": {
+              "state": {
+                "enum": ["Passing", "Failing", "Incomplete", "Unknown", "Pending"]
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "counts": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["passed", "failed", "pending", "cancelled", "neutral", "skipped", "stale"],
+                "properties": {
+                  "passed": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "failed": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "pending": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "cancelled": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "neutral": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "skipped": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "stale": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              "details": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["status", "name", "url", "step"],
+                  "properties": {
+                    "status": {
+                      "enum": ["failed", "pending", "cancelled", "stale"]
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "url": {
+                      "type": ["string", "null"],
+                      "pattern": "^https://(github\\.com|sonarcloud\\.io|app\\.codecov\\.io)/[^\\s<>\"\\\\]+$"
+                    },
+                    "step": {
+                      "type": ["string", "null"],
+                      "minLength": 1
+                    }
+                  }
+                }
+              },
+              "attribution": {
+                "enum": [
+                  "External",
+                  "Likely external",
+                  "Likely unrelated",
+                  "PR-related",
+                  "Likely PR-related",
+                  "Mixed evidence",
+                  "Unverified",
+                  null
+                ]
+              },
+              "assessment": {
+                "type": ["string", "null"],
+                "minLength": 1
+              },
+              "gap": {
+                "type": ["string", "null"],
+                "minLength": 1
+              }
+            }
+          },
+          "testing": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["request", "url", "reply"],
+            "properties": {
+              "request": {
+                "enum": ["Sent", "Not sent", "Not applicable"]
+              },
+              "url": {
+                "type": ["string", "null"],
+                "pattern": "^https://(github\\.com|sonarcloud\\.io|app\\.codecov\\.io)/[^\\s<>\"\\\\]+$"
+              },
+              "reply": {
+                "type": ["object", "null"],
+                "additionalProperties": false,
+                "required": ["outcome", "summary", "url"],
+                "properties": {
+                  "outcome": {
+                    "enum": ["Confirmed", "Mixed", "Partial", "Negative", "Inconclusive"]
+                  },
+                  "summary": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "url": {
+                    "type": "string",
+                    "pattern": "^https://(github\\.com|sonarcloud\\.io|app\\.codecov\\.io)/[^\\s<>\"\\\\]+$"
+                  }
+                }
+              }
+            }
+          },
+          "maintainer": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["status", "request", "url"],
+            "properties": {
+              "status": {
+                "enum": ["Open", "Waiting", "Blocked", "On hold", "Decision needed"]
+              },
+              "request": {
+                "type": "string",
+                "minLength": 1
+              },
+              "url": {
+                "type": "string",
+                "pattern": "^https://(github\\.com|sonarcloud\\.io|app\\.codecov\\.io)/[^\\s<>\"\\\\]+$"
+              }
+            }
+          },
+          "onHold": {
+            "type": "boolean"
+          },
+          "priority": {
+            "enum": [1, 2, 3, 4, 5, 6, 7, 8, 9]
+          },
+          "nextStep": {
+            "type": ["string", "null"],
+            "minLength": 1
+          },
+          "review": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["head", "stage", "source"],
+            "properties": {
+              "head": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{40}$"
+              },
+              "stage": {
+                "enum": ["first", "feedback", "addressed", "unverified"]
+              },
+              "source": {
+                "type": ["string", "null"],
+                "pattern": "^https://(github\\.com|sonarcloud\\.io|app\\.codecov\\.io)/[^\\s<>\"\\\\]+$"
+              },
+              "feedbackHead": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{40}$"
+              },
+              "addressedBy": {
+                "type": "string",
+                "pattern": "^https://(github\\.com|sonarcloud\\.io|app\\.codecov\\.io)/[^\\s<>\"\\\\]+$"
+              },
+              "summary": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "priorityEvents": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [],
+            "properties": {
+              "checks": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "feedback": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "response": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "request": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          },
+          "prioritySince": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "needsMaintainerDecision": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}
